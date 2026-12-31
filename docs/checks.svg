@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 254" width="1120" height="254" role="img"><title>Fresh process check medians. Different tools check different rules.</title><rect width="1120" height="254" rx="20" fill="#0c1422"/><text x="40" y="58" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#f3f8ff">Fresh process checks   /   1,002 functions</text>
+<text x="40" y="100" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">YNS</text>
+<rect x="166" y="86" width="342.9790190635575" height="14" rx="4" fill="#66f4be"/>
+<text x="981" y="100" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">51.34</text>
+<text x="40" y="136" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">C++ MSVC</text>
+<rect x="166" y="122" width="799.9999999999999" height="14" rx="4" fill="#80b2ff"/>
+<text x="981" y="136" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">119.75</text>
+<text x="40" y="172" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">JS (Node)</text>
+<rect x="166" y="158" width="749.0919172787916" height="14" rx="4" fill="#c6a9ff"/>
+<text x="981" y="172" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">112.13</text>
+<text x="40" y="220" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#acbed2">Median ms   /   lower is faster   /   Node checks syntax only   /   12 runs per tool</text></svg>

@@ -154,15 +154,50 @@ struct Session {
     }
     J request(const J& q){
         auto op=q.value("op","check");
-        static const set<string> valid={"check","reload","run","tick","test","impact","reset"};
+        static const set<string> valid={"check","reload","run","tick","test","impact","context","preview","reset"};
         if(!valid.count(op))throw runtime_error("Unknown operation "+op);
         if(op=="reset"){*this=Session{};return {{"ok",true}};}
         if(q.contains("revision")&&q.at("revision")!=revision)throw runtime_error("Stale revision");
+        if(op=="preview"){
+            if(!q.contains("file"))throw runtime_error("Preview requires an entry file");
+            // Keep edits, test results and invalidations private to this request.
+            Session candidate=*this;
+            J report=candidate.update(q);
+            J options={{"changed",true}};
+            if(q.contains("seed")){
+                options["seed"]=q.at("seed");
+                options["filter"]=q.at("filter");
+            }
+            report.update(candidate.tests(options));
+            // Return the replay options once per failure without echoing source.
+            for(auto& item:report["results"])if(item.contains("replay")){
+                auto& replay=item["replay"];
+                replay["op"]="preview";
+                replay["revision"]=revision;
+            }
+            report["revision"]=revision;
+            report["preview"]=true;
+            return report;
+        }
         J result={{"ok",true},{"revision",revision}};
         if(q.contains("file"))result=update(q);
         else if(!revision||q.contains("source")||q.contains("overlays")||op=="check"||op=="reload")throw runtime_error("Provide an entry file");
         if(op=="check"||op=="reload")return result;
         if(op=="test"){result.update(tests(q));return result;}
+        if(op=="context"){
+            const auto name=q.at("name").get<string>();
+            if(!live.count(name))throw runtime_error("Unknown declaration");
+            const auto& f=live.at(name);
+            J args=J::array();
+            for(auto& [param,type]:f.args)args.push_back({{"name",param},{"type",type}});
+            set<string> callers,tests;
+            for(auto& [key,other]:live)if(other.calls.count(name))callers.insert(key);
+            for(auto& key:impact(live,{name}))if(live.at(key).test)tests.insert(key.substr(5));
+            result["symbol"]={{"name",name},{"file",f.name.file},{"line",f.name.line},
+                {"column",f.name.col},{"params",args},{"result",f.result},{"calls",f.calls},
+                {"callers",callers},{"tests",tests}};
+            return result;
+        }
         if(op=="impact"){
             auto name=q.at("name").get<string>();
             if(!live.count(name))throw runtime_error("Unknown declaration");

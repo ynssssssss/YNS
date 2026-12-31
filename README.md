@@ -1,8 +1,31 @@
+![YNS 2.0 Preview — a language for coding agents. A running session checked a change in 19.93 ms.](docs/yns.svg)
+
+[Quick start](#try-it-on-windows-x64) · [Agent protocol](AGENTS.md) · [Examples](examples/) · [Benchmarks](BENCHMARKS.md) · [MIT license](LICENSE)
+
 # YNS 2.0 Preview
 
-**A programming language for AI agents that edit, check and test code in a loop.** YNS can check an unsaved change, identify affected tests and return a proposed repair as JSON. Keep one process open across edits, then build a Windows executable from the checked source.
+YNS gives coding agents a way to ask **what would break if I changed this function?** An agent can inspect callers, try an unsaved edit and run the tests that depend on it. The running program keeps its current state while the agent experiments.
 
-On a generated file with **1,002 functions**, changing one function took **19.93 ms** to check in a running session. YNS rechecked one body and reused 1,001. [See the experiment and raw samples](BENCHMARKS.md).
+## Try a change before committing it
+
+After [setup](#try-it-on-windows-x64), run this from PowerShell. It loads [live.yns](examples/live.yns), finds the tests that depend on `delta` and tries replacing `n + 1` with `n + 0`.
+
+```powershell
+$file = 'examples/live.yns'
+$edit = (Get-Content $file -Raw).Replace('n + 1', 'n + 0')
+@(
+    @{op='test'; file=$file}
+    @{op='context'; name='delta'}
+    @{op='preview'; file=$file; source=$edit}
+    @{op='tick'}
+) | ForEach-Object { $_ | ConvertTo-Json -Compress } | .\yns.cmd serve
+```
+
+The agent sees that `step` calls `delta` and that the test `step increases` depends on it. The preview fails at seed **0**, skips the unrelated square test and leaves the file untouched. The final `tick` returns **1** using the original function. [View the four replies](docs/preview.json) with paths shortened and timings removed.
+
+**Give your coding agent this prompt**
+
+> Read AGENTS.md and inspect examples/live.yns. Use one YNS session to test the original, inspect delta and preview a change to n + 3. Report the affected tests and revision. Leave the source unchanged.
 
 ## What an agent can verify
 
@@ -50,6 +73,13 @@ Send two JSON lines to the same session, then reproduce the complete experiment.
 ```
 
 ## How fast is it?
+
+![Fresh checks took 51.34 ms for YNS, 119.75 ms for MSVC and 112.13 ms for Node.](docs/checks.svg)
+
+A running YNS session checked the same edit in **19.93 ms**. It rechecked one function and reused 1,001. The chart above starts a new process for each check. [Inspect all samples](bench/comparison.json).
+
+![YNS had the lowest median for vectors, recursion and primes. C++ had the lowest for text.](docs/runtime.svg)
+
 
 - **Checking a file from a fresh process** took 51.34 ms for 1,002 functions, 57% less time than MSVC C++ and 54% less than Node's JavaScript syntax check. Each tool checks different language rules.
 - **Filling and summing 8 million values** took 54.77 ms with native YNS, 59.95 ms with C++, 124.78 ms with C# on .NET Framework and 141.34 ms with Node.js. C++ finished the text workload sooner than YNS.

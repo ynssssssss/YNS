@@ -28,3 +28,18 @@ Start `.\yns.cmd serve` and exchange one UTF-8 JSON object per line on stdin and
 The fast engine covers scalar functions with `u64`, `bool`, limited strings, calls, loops, branches, tests and local imports. The interpreter limits recursion and instruction count. The experimental direct backend has additional I/O restrictions. Use the full native workflow for collections, richer types and projects. The command launcher can fall back for unsupported checks and changed tests. The session and direct backend report unsupported constructs.
 
 Run `.\tests\agent.ps1` after changing the engine. Compare `.\bench\proof.ps1` with the [eight-step transcript](bench/agent-proof.json).
+
+## Inspect and preview an edit
+
+Load the entry file with `test` to establish a passing baseline, then send these requests separately in the same session. Substitute the actual revision from the baseline.
+
+```jsonl
+{"op":"context","name":"delta","revision":1}
+{"op":"preview","file":"examples/live.yns","revision":1,"source":"fn delta(n:u64)->u64{n} test \"positive\" {assert delta(0)>0}"}
+```
+
+`context` reads the loaded program. The `symbol` object gives the declaration location, parameter and return types, direct `calls`, direct `callers` and transitively affected `tests`. Use the declaration key for tests, such as `test:square`.
+
+`preview` takes a complete candidate entry file or imported `overlays`. It copies the session, checks the candidate and runs changed tests against the cached baseline. Supply the complete source to retain every test you want considered. Removed tests cannot run. The reply reports the live revision. A failed check returns a diagnostic. A successful check includes test results even when assertions fail. Neither outcome changes the live code, test cache, revision, state or files.
+
+A preview copies the program in memory. The published check timings exclude that copy and test execution. To accept a candidate, resend the same source with `reload` and the original revision guard, then save the verified text separately. To replay a preview failure, merge the returned `replay` fields into the original preview request. Keep the original `file`, `source` and `overlays`. The engine omits source text from replies to keep them small.

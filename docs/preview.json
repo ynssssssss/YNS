@@ -1,0 +1,112 @@
+[
+  {
+    "affected": [
+      "delta",
+      "main",
+      "square",
+      "step",
+      "test:square",
+      "test:step increases"
+    ],
+    "checked": [
+      "delta",
+      "main",
+      "square",
+      "step",
+      "test:square",
+      "test:step increases"
+    ],
+    "engine": "agent",
+    "failed": 0,
+    "files": 1,
+    "ok": true,
+    "passed": 2,
+    "results": [
+      {
+        "name": "square",
+        "ok": true
+      },
+      {
+        "name": "step increases",
+        "ok": true
+      }
+    ],
+    "reused": 0,
+    "revision": 1,
+    "skipped": 0
+  },
+  {
+    "engine": "agent",
+    "ok": true,
+    "revision": 1,
+    "symbol": {
+      "callers": [
+        "step"
+      ],
+      "calls": [],
+      "column": 4,
+      "file": "examples/live.yns",
+      "line": 1,
+      "name": "delta",
+      "params": [
+        {
+          "name": "n",
+          "type": "u64"
+        }
+      ],
+      "result": "u64",
+      "tests": [
+        "step increases"
+      ]
+    }
+  },
+  {
+    "affected": [
+      "delta",
+      "main",
+      "step",
+      "test:step increases"
+    ],
+    "checked": [
+      "delta"
+    ],
+    "engine": "agent",
+    "failed": 1,
+    "files": 1,
+    "ok": false,
+    "passed": 0,
+    "preview": true,
+    "results": [
+      {
+        "diagnostic": {
+          "code": "assertion_failed",
+          "column": 37,
+          "file": "examples/live.yns",
+          "line": 7,
+          "message": "Assertion failed in test:step increases",
+          "token": "assert"
+        },
+        "name": "step increases",
+        "ok": false,
+        "original_seed": 101,
+        "replay": {
+          "filter": "step increases",
+          "op": "preview",
+          "revision": 1,
+          "seed": 0
+        },
+        "seed": 0
+      }
+    ],
+    "reused": 5,
+    "revision": 1,
+    "skipped": 1
+  },
+  {
+    "engine": "agent",
+    "ok": true,
+    "revision": 1,
+    "state": 1,
+    "stdout": ""
+  }
+]

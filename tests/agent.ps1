@@ -42,6 +42,23 @@ test "other" { assert double(10) == 20 }
     Save-Fixture dep 'fn inc(n:u64)->u64{n+1}'
     $first=Send-Request @{op='test';file='main.yns';changed=$true;id='first'}
     Assert-Result ($first.ok -and $first.checked.Count -eq 6 -and $first.passed -eq 2 -and $first.id -eq 'first') 'initial check'
+    $info=Send-Request @{op='context';name='inc'}
+    Assert-Result ($info.symbol.params[0].type -eq 'u64' -and $info.symbol.callers[0] -eq 'step' -and $info.symbol.tests.Count -eq 1 -and $info.symbol.tests[0] -eq 'depends') 'imported function context'
+    $probe=Send-Request @{op='preview';file='main.yns';revision=$first.revision;overlays=@{'dep.yns'='fn inc(n:u64)->u64{n}'}}
+    Assert-Result ($probe.preview -and $probe.failed -eq 1 -and $probe.skipped -eq 1 -and $probe.revision -eq $first.revision) 'preview failing candidate'
+    $probe=Send-Request @{op='preview';file='main.yns';overlays=@{'dep.yns'='fn inc(n:u64)->u64{n+5}'}}
+    Assert-Result ($probe.ok -and $probe.passed -eq 1 -and $probe.skipped -eq 1) 'preview passing candidate'
+    $probe=Send-Request @{op='preview';file='main.yns';source='fn incomplete('}
+    Assert-Result (!$probe.ok -and $probe.revision -eq $first.revision) 'invalid preview'
+    $candidate='test "probe" (seed:u64){assert seed<9}'
+    $trial=Send-Request @{op='preview';file='main.yns';source=$candidate}
+    $again=$trial.results[0].replay
+    Assert-Result ($again.op -eq 'preview' -and $again.seed -eq 9) 'candidate replay options'
+    $again | Add-Member -NotePropertyMembers @{file='main.yns';source=$candidate}
+    $retry=Send-Request $again
+    Assert-Result ($retry.preview -and $retry.failed -eq 1 -and $retry.results[0].original_seed -eq 9) 'candidate replay'
+    $verify=Send-Request @{op='test';changed=$true;revision=$first.revision}
+    Assert-Result ($verify.ok -and $verify.skipped -eq 2) 'preview leaves cache intact'
     $tick=Send-Request @{op='tick'}
     Assert-Result ($tick.state -eq 1) 'first tick'
     $trivia=Send-Request @{op='test';file='main.yns';source=('  '+$program);changed=$true}

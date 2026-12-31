@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 608" width="1120" height="608" role="img"><title>Four program benchmarks in milliseconds. C++ leads on text. YNS leads on the other three.</title><rect width="1120" height="608" rx="20" fill="#0c1422"/><text x="37" y="56" font-family="Arial, sans-serif" font-size="32" font-weight="700" fill="#f3f8ff">Native programs and scripts</text>
+<text x="37" y="91" font-family="Arial, sans-serif" font-size="20" font-weight="400" fill="#acbed2">Median milliseconds   /   lower is faster   /   each panel has its own scale</text>
+<text x="38" y="151" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#f3f8ff">Fill + sum 8M values</text>
+<text x="38" y="193" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">YNS</text>
+<rect x="164" y="179" width="105.40374788981322" height="14" rx="4" fill="#66f4be"/>
+<text x="451" y="193" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">54.77</text>
+<text x="38" y="229" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">C++</text>
+<rect x="164" y="215" width="115.36899719962474" height="14" rx="4" fill="#80b2ff"/>
+<text x="451" y="229" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">59.95</text>
+<text x="38" y="265" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">C# (.NET Fx)</text>
+<rect x="164" y="251" width="240.13244826946996" height="14" rx="4" fill="#c6a9ff"/>
+<text x="451" y="265" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">124.78</text>
+<text x="38" y="301" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">JS (Node)</text>
+<rect x="164" y="287" width="272" height="14" rx="4" fill="#f9c77b"/>
+<text x="451" y="301" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">141.34</text>
+<text x="573" y="151" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#f3f8ff">Fibonacci (36)</text>
+<text x="573" y="193" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">YNS</text>
+<rect x="699" y="179" width="97.8884318516646" height="14" rx="4" fill="#66f4be"/>
+<text x="986" y="193" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">112.76</text>
+<text x="573" y="229" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">C++</text>
+<rect x="699" y="215" width="100.6591957676821" height="14" rx="4" fill="#80b2ff"/>
+<text x="986" y="229" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">115.95</text>
+<text x="573" y="265" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">C# (.NET Fx)</text>
+<rect x="699" y="251" width="153.16038431979328" height="14" rx="4" fill="#c6a9ff"/>
+<text x="986" y="265" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">176.43</text>
+<text x="573" y="301" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">JS (Node)</text>
+<rect x="699" y="287" width="272" height="14" rx="4" fill="#f9c77b"/>
+<text x="986" y="301" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">313.32</text>
+<text x="38" y="369" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#f3f8ff">Primes below 1M</text>
+<text x="38" y="411" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">YNS</text>
+<rect x="164" y="397" width="228.22662100688066" height="14" rx="4" fill="#66f4be"/>
+<text x="451" y="411" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">423.79</text>
+<text x="38" y="447" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">C++</text>
+<rect x="164" y="433" width="231.74932207255725" height="14" rx="4" fill="#80b2ff"/>
+<text x="451" y="447" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">430.33</text>
+<text x="38" y="483" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">C# (.NET Fx)</text>
+<rect x="164" y="469" width="259.8700216683351" height="14" rx="4" fill="#c6a9ff"/>
+<text x="451" y="483" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">482.55</text>
+<text x="38" y="519" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">JS (Node)</text>
+<rect x="164" y="505" width="272.00000000000006" height="14" rx="4" fill="#f9c77b"/>
+<text x="451" y="519" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">505.07</text>
+<text x="573" y="369" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#f3f8ff">Commas in 500k rows</text>
+<text x="573" y="411" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">YNS</text>
+<rect x="699" y="397" width="94.28488053680053" height="14" rx="4" fill="#66f4be"/>
+<text x="986" y="411" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">49.75</text>
+<text x="573" y="447" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">C++</text>
+<rect x="699" y="433" width="90.49400976887756" height="14" rx="4" fill="#80b2ff"/>
+<text x="986" y="447" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">47.75</text>
+<text x="573" y="483" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">C# (.NET Fx)</text>
+<rect x="699" y="469" width="161.41884794135888" height="14" rx="4" fill="#c6a9ff"/>
+<text x="986" y="483" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">85.17</text>
+<text x="573" y="519" font-family="Arial, sans-serif" font-size="18" font-weight="400" fill="#acbed2">JS (Node)</text>
+<rect x="699" y="505" width="272" height="14" rx="4" fill="#f9c77b"/>
+<text x="986" y="519" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#f3f8ff">143.52</text>
+<text x="38" y="574" font-family="Arial, sans-serif" font-size="20" font-weight="400" fill="#acbed2">12 runs on Windows x64   /   startup and I/O included   /   compilation excluded</text></svg>
