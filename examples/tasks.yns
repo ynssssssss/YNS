@@ -1,0 +1,13 @@
+fn parallel_sum() -> u64 {
+    scope {
+        let a = fork { 20u64 }
+        let b = fork { 22u64 }
+        join(a) + join(b)
+    }
+}
+
+fn main() {
+    print(parallel_sum())
+}
+
+test "joined tasks" { assert parallel_sum() == 42 }

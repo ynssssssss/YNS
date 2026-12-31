@@ -1,0 +1,241 @@
+[
+  {
+    "step": "Load and test",
+    "request": {
+      "op": "test",
+      "file": "examples/live.yns",
+      "source": "fn delta(n: u64) -> u64 { n + 1 }\nfn step(state: u64) -> u64 { delta(state) }\nfn square(n: u64) -> u64 { n * n }\n\nfn main() { print(step(41)) }\n\ntest \"step increases\" (seed: u64) { assert step(seed) > seed }\ntest \"square\" { assert square(6) == 36 }\n",
+      "changed": true
+    },
+    "reply": {
+      "affected": [
+        "delta",
+        "main",
+        "square",
+        "step",
+        "test:square",
+        "test:step increases"
+      ],
+      "checked": [
+        "delta",
+        "main",
+        "square",
+        "step",
+        "test:square",
+        "test:step increases"
+      ],
+      "engine": "agent",
+      "failed": 0,
+      "files": 1,
+      "ok": true,
+      "passed": 2,
+      "results": [
+        {
+          "name": "square",
+          "ok": true
+        },
+        {
+          "name": "step increases",
+          "ok": true
+        }
+      ],
+      "reused": 0,
+      "revision": 1,
+      "skipped": 0
+    }
+  },
+  {
+    "step": "Advance",
+    "request": {
+      "op": "tick"
+    },
+    "reply": {
+      "engine": "agent",
+      "ok": true,
+      "revision": 1,
+      "state": 1,
+      "stdout": ""
+    }
+  },
+  {
+    "step": "Change one body",
+    "request": {
+      "op": "test",
+      "file": "examples/live.yns",
+      "source": "fn delta(n: u64) -> u64 { n + 3 }\nfn step(state: u64) -> u64 { delta(state) }\nfn square(n: u64) -> u64 { n * n }\n\nfn main() { print(step(41)) }\n\ntest \"step increases\" (seed: u64) { assert step(seed) > seed }\ntest \"square\" { assert square(6) == 36 }\n",
+      "changed": true
+    },
+    "reply": {
+      "affected": [
+        "delta",
+        "main",
+        "step",
+        "test:step increases"
+      ],
+      "checked": [
+        "delta"
+      ],
+      "engine": "agent",
+      "failed": 0,
+      "files": 1,
+      "ok": true,
+      "passed": 1,
+      "results": [
+        {
+          "name": "step increases",
+          "ok": true
+        }
+      ],
+      "reused": 5,
+      "revision": 2,
+      "skipped": 1
+    }
+  },
+  {
+    "step": "Reject typo",
+    "request": {
+      "op": "reload",
+      "file": "examples/live.yns",
+      "source": "fn delta(n: u64) -> u64 { n + 3 }\nfn step(state: u64) -> u64 { delat(state) }\nfn square(n: u64) -> u64 { n * n }\n\nfn main() { print(step(41)) }\n\ntest \"step increases\" (seed: u64) { assert step(seed) > seed }\ntest \"square\" { assert square(6) == 36 }\n"
+    },
+    "reply": {
+      "diagnostic": {
+        "code": "unbound_name",
+        "column": 30,
+        "edit": {
+          "column": 30,
+          "expected": "delat",
+          "line": 2,
+          "replacement": "delta"
+        },
+        "file": "examples/live.yns",
+        "hint": "Did you mean delta?",
+        "line": 2,
+        "message": "Unknown function delat",
+        "token": "delat"
+      },
+      "engine": "agent",
+      "ok": false,
+      "revision": 2
+    }
+  },
+  {
+    "step": "Run last valid version",
+    "request": {
+      "op": "tick"
+    },
+    "reply": {
+      "engine": "agent",
+      "ok": true,
+      "revision": 2,
+      "state": 4,
+      "stdout": ""
+    }
+  },
+  {
+    "step": "Apply and verify edit",
+    "request": {
+      "op": "reload",
+      "file": "examples/live.yns",
+      "source": "fn delta(n: u64) -> u64 { n + 3 }\nfn step(state: u64) -> u64 { delta(state) }\nfn square(n: u64) -> u64 { n * n }\n\nfn main() { print(step(41)) }\n\ntest \"step increases\" (seed: u64) { assert step(seed) > seed }\ntest \"square\" { assert square(6) == 36 }\n",
+      "revision": 2
+    },
+    "reply": {
+      "affected": [],
+      "checked": [],
+      "engine": "agent",
+      "files": 1,
+      "ok": true,
+      "reused": 6,
+      "revision": 3
+    }
+  },
+  {
+    "step": "Find a counterexample",
+    "request": {
+      "op": "test",
+      "file": "examples/live.yns",
+      "source": "test \"size\" (seed:u64){assert seed<9}"
+    },
+    "reply": {
+      "affected": [
+        "delta",
+        "main",
+        "square",
+        "step",
+        "test:size",
+        "test:square",
+        "test:step increases"
+      ],
+      "checked": [
+        "test:size"
+      ],
+      "engine": "agent",
+      "failed": 1,
+      "files": 1,
+      "ok": false,
+      "passed": 0,
+      "results": [
+        {
+          "diagnostic": {
+            "code": "assertion_failed",
+            "column": 24,
+            "file": "examples/live.yns",
+            "line": 1,
+            "message": "Assertion failed in test:size",
+            "token": "assert"
+          },
+          "name": "size",
+          "ok": false,
+          "original_seed": 101,
+          "replay": {
+            "filter": "size",
+            "op": "test",
+            "seed": 9
+          },
+          "seed": 9
+        }
+      ],
+      "reused": 0,
+      "revision": 4,
+      "skipped": 0
+    }
+  },
+  {
+    "step": "Replay smallest seed",
+    "request": {
+      "filter": "size",
+      "op": "test",
+      "seed": 9
+    },
+    "reply": {
+      "engine": "agent",
+      "failed": 1,
+      "ok": false,
+      "passed": 0,
+      "results": [
+        {
+          "diagnostic": {
+            "code": "assertion_failed",
+            "column": 24,
+            "file": "examples/live.yns",
+            "line": 1,
+            "message": "Assertion failed in test:size",
+            "token": "assert"
+          },
+          "name": "size",
+          "ok": false,
+          "original_seed": 9,
+          "replay": {
+            "filter": "size",
+            "op": "test",
+            "seed": 9
+          },
+          "seed": 9
+        }
+      ],
+      "revision": 4,
+      "skipped": 0
+    }
+  }
+]

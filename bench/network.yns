@@ -1,0 +1,13 @@
+model score from "../examples/network.yns"
+
+fn main() {
+    let count = parse_u64(read_all(128).trim())
+    let total: f64 = 0.0
+    for i in 0..count {
+        let x = f64(i % 32) - 16.0
+        let y = f64(i % 16) - 8.0
+        let z = f64(i % 8) - 4.0
+        total = total + score(x, y, z)
+    }
+    print(total)
+}

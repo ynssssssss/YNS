@@ -1,0 +1,65 @@
+# YNS 2.0 Preview
+
+**A programming language for AI agents that edit, check and test code in a loop.** YNS can check an unsaved change, identify affected tests and return a proposed repair as JSON. Keep one process open across edits, then build a Windows executable from the checked source.
+
+On a generated file with **1,002 functions**, changing one function took **19.93 ms** to check in a running session. YNS rechecked one body and reused 1,001. [See the experiment and raw samples](BENCHMARKS.md).
+
+## What an agent can verify
+
+The [eight-step transcript](bench/agent-proof.json) records requests and responses for [this program](examples/live.yns). The [replay script](bench/proof.ps1) checks the results and fails if the expected behavior changes.
+
+| Agent task | Observed result | Why it helps |
+|---|---|---|
+| Change `delta` from `n + 1` to `n + 3` | Reused five of six declarations. Ran one of two tests. | The agent can see which code it affected, including indirect callers. |
+| Introduce `delat` | Received a source location, expected token and replacement `delta`. | The client verified the old text, applied the edit and checked the result without parsing an error string. |
+| Keep running after a failed edit | The next `tick` used the last valid revision and advanced state from 1 to 4. | A rejected change leaves a working version available. |
+| Debug a failing property | Reduced a failing seed from 101 to 9 and replayed it. | The agent can reproduce the failure with a small input. |
+
+These are scripted checks of compiler behavior. Model accuracy, token savings and time to complete real tasks remain unmeasured.
+
+## Try it on Windows x64
+
+From the repository root in PowerShell 7, run the following commands. Setup downloads the pinned Microsoft C++ tools and Windows SDK into `.tools`. Bootstrap uses those tools to build the compiler and agent engine.
+
+```powershell
+.\setup-native.ps1
+.\yns.cmd bootstrap
+.\yns.cmd check examples/live.yns --json
+.\yns.cmd test examples/live.yns --changed --json
+.\yns.cmd run examples/live.yns
+```
+
+The program prints `42`. Its functions and tests share a source file.
+
+```yns
+fn delta(n: u64) -> u64 { n + 1 }
+fn step(state: u64) -> u64 { delta(state) }
+fn square(n: u64) -> u64 { n * n }
+
+fn main() { print(step(41)) }
+
+test "step increases" (seed: u64) { assert step(seed) > seed }
+test "square" { assert square(6) == 36 }
+```
+
+Send two JSON lines to the same session, then reproduce the complete experiment.
+
+```powershell
+@('{"op":"check","file":"examples/live.yns"}','{"op":"tick"}') | .\yns.cmd serve
+.\bench\proof.ps1 -Output "$PWD\build\agent-proof.json"
+```
+
+## How fast is it?
+
+- **Checking a file from a fresh process** took 51.34 ms for 1,002 functions, 57% less time than MSVC C++ and 54% less than Node's JavaScript syntax check. Each tool checks different language rules.
+- **Filling and summing 8 million values** took 54.77 ms with native YNS, 59.95 ms with C++, 124.78 ms with C# on .NET Framework and 141.34 ms with Node.js. C++ finished the text workload sooner than YNS.
+
+These are medians of 12 runs on one Windows machine. Startup is included. [All workloads, tool versions, limitations and reproduction steps](BENCHMARKS.md).
+
+## What ships in this preview
+
+The [compiler frontend](bootstrap/seed.yns) is written in YNS. The full native build uses C++ and MSVC. It supports features such as records, collections, channels, JSON and HTTP. The separate [agent engine](agent/) supports a smaller set of programs. Its experimental `direct` command emits a Windows x64 executable without invoking a C++ compiler after bootstrap. Live updates currently preserve one unsigned integer in the session interpreter.
+
+No Node.js or Clang is required to build or use YNS. The JavaScript benchmark needs Node.js. Treat programs and tests as trusted code.
+
+[Language guide](GUIDE.md) · [Agent integration](AGENTS.md) · [Examples](examples/) · [Third-party notices](THIRD_PARTY.md)

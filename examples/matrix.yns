@@ -1,0 +1,19 @@
+use "../lib/matrix.yns"
+
+fn main() {
+    let a = matrix(2, 2, [1.0, 2.0, 3.0, 4.0])
+    let b = matrix(2, 1, [2.0, 3.0])
+    let result = matmul(a, b)
+    print(result.data[0])
+    print(result.data[1])
+}
+
+test "rectangular product" {
+    let a = matrix(2, 2, [1.0, 2.0, 3.0, 4.0])
+    let b = matrix(2, 1, [2.0, 3.0])
+    let c = matmul(a, b)
+    assert c.rows == 2
+    assert c.cols == 1
+    assert c.data[0] == 8.0
+    assert c.data[1] == 18.0
+}

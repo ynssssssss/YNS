@@ -1,0 +1,8 @@
+fn delta(n: u64) -> u64 { n + 1 }
+fn step(state: u64) -> u64 { delta(state) }
+fn square(n: u64) -> u64 { n * n }
+
+fn main() { print(step(41)) }
+
+test "step increases" (seed: u64) { assert step(seed) > seed }
+test "square" { assert square(6) == 36 }

@@ -1,0 +1,12 @@
+fn describe(count: u64) -> str {
+    let noun = if count == 1 { "task" } else { "tasks" }
+    "$count $noun"
+}
+
+fn main() {
+    let count = parse_u64(read_all(128).trim())
+    print(describe(count))
+}
+
+test "one task" { assert describe(1) == "1 task" }
+test "several tasks" { assert describe(5) == "5 tasks" }

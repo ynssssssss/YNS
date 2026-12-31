@@ -1,0 +1,55 @@
+// Comma-separated UTF-8 records with doubled quotes. Accept LF or CRLF.
+fn csv_parse(text: str) -> Result<[[str]]> {
+    let rows: [[str]] = []
+    let fields: [str] = []
+    let i = 0
+    if text.len() == 0 { return Ok(rows) }
+    while true {
+        let field = ""
+        if i < text.len() && text.byte(i) == 34 {
+            i = i + 1
+            while true {
+                let begin = i
+                while i < text.len() && text.byte(i) != 34 { i = i + 1 }
+                if i == text.len() { return Err("Unclosed quoted field") }
+                field = field + text.slice(begin,i)
+                i = i + 1
+                if i == text.len() || text.byte(i) != 34 { break }
+                field = field + "\""
+                i = i + 1
+            }
+        } else {
+            let start = i
+            while i < text.len() && text.byte(i) != 44 && text.byte(i) != 10 && text.byte(i) != 13 {
+                if text.byte(i) == 34 { return Err("Quote inside plain field") }
+                i = i + 1
+            }
+            field = text.slice(start,i)
+        }
+        fields.push(field)
+        if i < text.len() && text.byte(i) == 44 {
+            i = i + 1
+            continue
+        }
+        rows.push(fields)
+        if i == text.len() { break }
+        if text.byte(i) == 13 { i = i + 1 }
+        if i == text.len() || text.byte(i) != 10 { return Err("Expected line ending") }
+        i = i + 1
+        if i == text.len() { break }
+        fields = []
+    }
+    return Ok(rows)
+}
+
+fn csv_write(rows: [[str]]) -> str {
+    let lines: [str] = []
+    for row in rows {
+        let fields: [str] = []
+        for field in row {
+            fields.push("\"" + field.split("\"").join("\"\"") + "\"")
+        }
+        lines.push(fields.join(","))
+    }
+    return lines.join("\r\n")
+}

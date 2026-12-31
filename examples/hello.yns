@@ -1,0 +1,7 @@
+fn greet() -> str { "Hello, YNS!" }
+
+fn main() {
+    print(greet())
+}
+
+test "greeting" { assert greet() == "Hello, YNS!" }

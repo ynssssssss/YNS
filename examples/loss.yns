@@ -1,0 +1,4 @@
+input prediction = [3, 2, 1]
+let target = [1, 2, 3]
+let error = prediction - target
+return sum(error * error) / 3

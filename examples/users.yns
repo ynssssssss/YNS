@@ -1,0 +1,19 @@
+fn save_user(database: str, document: str) -> Result<str> {
+    let name = json_get(document, "/name")?
+    let email = json_get(document, "/email")?
+    let schema = sqlite_query(database, "CREATE TABLE IF NOT EXISTS users (email TEXT PRIMARY KEY, name TEXT NOT NULL)", [])?
+    let row = sqlite_query(database, "INSERT OR REPLACE INTO users (email, name) VALUES (?, ?)", [email, name])?
+    let rows = sqlite_query(database, "SELECT name FROM users WHERE email = ?", [email])?
+    if rows.len() == 0 { Err("No user found") } else { Ok(rows[0][0]) }
+}
+
+fn main() {
+    let database = args().get(0).unwrap_or("users.db")
+    let document = read_all(1048576)
+    let result = save_user(database, document)
+    print(match result { Ok(name) => "Saved $name", Err(reason) => "Error: $reason" })
+}
+
+test "missing email stops before opening database" {
+    assert !save_user("", r#"{"name":"Ada"}"#).is_ok()
+}

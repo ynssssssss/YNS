@@ -1,0 +1,31 @@
+fn user_name(doc: str) -> Result<str> {
+    let name = json_get(doc, "/user/name")?
+    Ok(name.trim())
+}
+
+fn main() {
+    let doc = r#"{"user":{"name":"Ada"}}"#
+    print(user_name(doc).unwrap_or("anonymous"))
+}
+
+test "JSON and errors" {
+    assert user_name(r#"{"user":{"name":"Ada"}}"#).unwrap_or("") == "Ada"
+    assert !user_name("{}").is_ok()
+    assert !json_valid("!")
+    assert json_keys(r#"{"a":1,"b":2}"#).unwrap_or([]).len() == 2
+}
+
+test "SQL query with parameter" {
+    let rows = sqlite_query(":memory:", "SELECT upper(?), 42", ["ada"]).unwrap_or([])
+    assert rows.len() == 1
+    assert rows[0][0] == "ADA"
+    assert rows[0][1] == "42"
+}
+
+test "standard library" {
+    assert regex_match("yns42", "[a-z]+[0-9]+").unwrap_or(false)
+    assert parse_int("-8").unwrap_or(0) == -8
+    assert !parse_int("8a").is_ok()
+    assert date_utc().len() == 20
+    assert now_ms() > 0
+}

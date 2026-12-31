@@ -1,0 +1,52 @@
+enum Status { Ready, Busy }
+
+fn label(status: Status) -> str {
+    match status { Ready => "ready", Busy => "busy" }
+}
+
+fn first<T>(items: [T]) -> Option<T> {
+    items.get(0)
+}
+
+fn validate(n: u64) -> Result<u64, str> {
+    if n == 0 { Err("zero") } else { Ok(n) }
+}
+
+fn twice(n: u64) -> Result<u64, str> {
+    let value = validate(n)?
+    Ok(value * 2)
+}
+
+fn main() {
+    let scores = [1, 2, 3].filter(|x| x > 1).map(|x| x * 10)
+    print(first(scores).unwrap_or(0))
+    print(label(Status.Ready))
+}
+
+test "generic instances" {
+    assert first([7]).unwrap_or(0) == 7
+    assert first(["yes"]).unwrap_or("no") == "yes"
+    let empty: [str] = []
+    assert match first(empty) { Some(s) => s, None => "empty" } == "empty"
+}
+
+test "recoverable errors" {
+    assert twice(4).unwrap_or(0) == 8
+    assert match twice(0) { Ok(n) => "unexpected", Err(reason) => reason } == "zero"
+}
+
+test "collections" {
+    let index = Map.new<str, u64>()
+    index.set("a", 12)
+    assert index.get("a").unwrap_or(0) == 12
+    let labels = Set.new<str>()
+    labels.insert("yes")
+    assert labels.contains("yes")
+    assert [1, 2, 3].all(|x| x > 0)
+    assert label(Status.Busy) == "busy"
+}
+
+test "bounded property" (seed: u64) {
+    let value = seed % 31
+    assert twice(value).unwrap_or(0) == value * 2
+}

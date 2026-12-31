@@ -1,0 +1,13 @@
+.tools/
+.cache/
+build/
+*.exe
+*.dll
+*.obj
+*.pdb
+*.zip
+*.vsix
+.env
+.env.*
+.vs/
+.vscode/

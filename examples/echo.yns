@@ -1,0 +1,6 @@
+fn main() {
+    let request = read_all(1048576)
+    print(request.trim())
+}
+
+test "trim request" { assert "  hello  ".trim() == "hello" }

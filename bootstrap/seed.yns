@@ -1,0 +1,1096 @@
+// Native YNS frontend. Compile only trusted translation units.
+// Each production returns the emitted fragment and the first unread token.
+struct Fragment { text: str, next: u64 }
+
+fn part(text: str, next: u64) -> Fragment {
+    return Fragment { text: text, next: next }
+}
+
+fn letter(c: u64) -> bool {
+    return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
+}
+
+fn digit(c: u64) -> bool {
+    return c >= 48 && c <= 57
+}
+
+fn scan(source: str) -> [str] {
+    let words: [str] = []
+    let i = 0
+    let n = source.len()
+    while i < n {
+        let start = i
+        let c = source.byte(i)
+        i = i + 1
+        if c <= 32 { continue }
+        if c == 47 && i < n && source.byte(i) == 47 {
+            while i < n && source.byte(i) != 10 { i = i + 1 }
+            continue
+        }
+        if c == 114 && i + 1 < n && source.byte(i) == 35 && source.byte(i + 1) == 34 {
+            i = i + 2
+            while i + 1 < n && !(source.byte(i) == 34 && source.byte(i + 1) == 35) { i = i + 1 }
+            assert i + 1 < n
+            words.push(source.slice(start, i + 2))
+            i = i + 2
+            continue
+        }
+        if c == 34 {
+            while i < n && source.byte(i) != 34 {
+                assert source.byte(i) >= 32
+                if source.byte(i) == 92 { i = i + 1 }
+                i = i + 1
+            }
+            assert i < n
+            i = i + 1
+        }
+        if letter(c) {
+            while i < n && (letter(source.byte(i)) || digit(source.byte(i))) { i = i + 1 }
+        }
+        if digit(c) {
+            while i < n && digit(source.byte(i)) { i = i + 1 }
+            if i + 1 < n && source.byte(i) == 46 && digit(source.byte(i + 1)) {
+                i = i + 1
+                while i < n && digit(source.byte(i)) { i = i + 1 }
+            }
+            if i < n && (source.byte(i) == 101 || source.byte(i) == 69) {
+                i = i + 1
+                if i < n && (source.byte(i) == 43 || source.byte(i) == 45) { i = i + 1 }
+                assert i < n && digit(source.byte(i))
+                while i < n && digit(source.byte(i)) { i = i + 1 }
+            }
+            if i + 3 <= n {
+                let suffix = source.slice(i, i + 3)
+                if suffix == "i64" || suffix == "u64" || suffix == "f64" { i = i + 3 }
+            }
+        }
+        if i < n && i == start + 1 {
+            let pair = source.slice(start, i + 1)
+            if pair == ".." || pair == "=>" || pair == "==" || pair == "!=" || pair == "->" || pair == "<=" || pair == ">=" || pair == "||" || pair == "&&" {
+                i = i + 1
+            }
+        }
+        words.push(source.slice(start, i))
+    }
+    words.push("")
+    return words
+}
+
+fn ident(word: str) -> str {
+    assert word.len() > 0 && letter(word.byte(0))
+    return "c_" + word
+}
+
+fn datatype(w: [str], start: u64) -> Fragment {
+    if w[start] == "[" {
+        let inside = datatype(w, start + 1)
+        assert w[inside.next] == "]"
+        return part("std::vector<" + inside.text + ">", inside.next + 1)
+    }
+    let tag = w[start]
+    if w[start + 1] == "<" {
+        let pos = start + 2
+        let types: [str] = []
+        while w[pos] != ">" {
+            let arg = datatype(w, pos)
+            types.push(arg.text)
+            pos = arg.next
+            if w[pos] != "," { break }
+            pos = pos + 1
+        }
+        assert w[pos] == ">"
+        let base = ident(tag)
+        if tag == "Vec" { base = "std::vector" }
+        if tag == "Map" { base = "std::map" }
+        if tag == "Set" { base = "std::set" }
+        if tag == "Channel" { base = "Channel" }
+        if tag == "Option" { base = "std::optional" }
+        if tag == "Result" {
+            base = "std::variant"
+            if types.len() == 1 { types.push("str") }
+        }
+        return part(base + "<" + types.join(",") + ">", pos + 1)
+    }
+    if tag == "f64" || tag == "i64" || tag == "str" || tag == "bool" || tag == "u64" {
+        return part(tag, start + 1)
+    }
+    return part(ident(tag), start + 1)
+}
+
+fn precedence(op: str) -> u64 {
+    if op == "||" { return 1 }
+    if op == "&&" { return 2 }
+    if op == "==" || op == "!=" { return 3 }
+    if op == "<" || op == "<=" || op == ">" || op == ">=" { return 4 }
+    if op == "+" || op == "-" { return 5 }
+    if op == "*" || op == "/" || op == "%" { return 6 }
+    return 0
+}
+
+fn arguments(w: [str], start: u64) -> Fragment {
+    let i = start
+    let parts: [str] = []
+    while w[i] != ")" {
+        let arg = expression(w, i)
+        parts.push(arg.text)
+        i = arg.next
+        if w[i] == ")" { break }
+        assert w[i] == ","
+        i = i + 1
+    }
+    return part(parts.join(","), i + 1)
+}
+
+fn literal(token: str) -> str {
+    let n = token.len()
+    if token.byte(0) == 114 {
+        let raw = token.slice(3, n - 2)
+        let result = "str(\""
+        let j = 0
+        while j < raw.len() {
+            let b = raw.byte(j)
+            if b == 34 || b == 92 { result = result + "\\" }
+            if b == 10 { result = result + "\\n" } else {
+                if b == 13 { result = result + "\\r" } else { result = result + raw.slice(j,j+1) }
+            }
+            j = j + 1
+        }
+        return result + "\")"
+    }
+    let code = "str(\""
+    let i = 1
+    while i < n - 1 {
+        if token.byte(i) == 36 && letter(token.byte(i + 1)) {
+            let start = i + 1
+            i = start
+            while i < n && (letter(token.byte(i)) || digit(token.byte(i))) { i = i + 1 }
+            code = code + "\")+show(" + ident(token.slice(start,i)) + ")+str(\""
+        } else {
+            code = code + token.slice(i,i+1)
+            i = i + 1
+        }
+    }
+    return "(" + code + "\"))"
+}
+
+fn number(token: str) -> str {
+    let n = token.len()
+    if n > 3 {
+        let suffix = token.slice(n-3,n)
+        if suffix == "u64" || suffix == "i64" || suffix == "f64" {
+            return suffix + "(" + token.slice(0,n-3) + ")"
+        }
+    }
+    let i = 0
+    while i < n {
+        if token.byte(i) == 46 || token.byte(i) == 101 || token.byte(i) == 69 { return "f64(" + token + ")" }
+        i = i + 1
+    }
+    return "u64(" + token + "ULL)"
+}
+
+fn module_for(name: str) -> str {
+    if name == "http_serve_once" { return "server" }
+    if name == "http_get" || name == "http_post" { return "http" }
+    if name == "read_bytes" || name == "args" || name == "env" || name == "now_ms" || name == "sleep_ms" || name == "log" || name == "read_file" || name == "write_file" || name == "exists" || name == "date_utc" || name == "parse_int" { return "host" }
+    if name == "http_serve" || name == "http_serve_on" { return "service" }
+    if name == "regex_match" { return "regex" }
+    if name == "json_valid" || name == "json_quote" || name == "json_get" || name == "json_keys" { return "json" }
+    if name == "sqlite_query" { return "sqlite" }
+    return ""
+}
+
+fn pattern(w: [str], start: u64) -> Fragment {
+    let subject = expression(w,start)
+    assert w[subject.next] == "{"
+    let i = subject.next + 1
+    let arms: [str] = []
+    let names: [str] = []
+    let count = "std::decay_t<decltype(v)>::alternatives"
+    while w[i] != "}" {
+        let tag = w[i]
+        let j = 0
+        while j < names.len() { assert names[j] != tag j = j + 1 }
+        names.push(tag)
+        i = i + 1
+        let condition = "v.is_" + ident(tag) + "()"
+        let payload = "v.get_" + ident(tag) + "()"
+        if tag == "Some" || tag == "Ok" {
+            count = "2"
+            condition = "good(v)"
+            payload = "contents(v)"
+        }
+        if tag == "None" || tag == "Err" {
+            count = "2"
+            condition = "!good(v)"
+            payload = "std::get<1>(v)"
+        }
+        let prefix = ""
+        if w[i] == "(" {
+            assert w[i+2] == ")"
+            prefix = "const auto& " + ident(w[i+1]) + "=" + payload + ";"
+            i = i + 3
+        }
+        assert w[i] == "=>"
+        let value = expression(w,i+1)
+        arms.push("if(" + condition + "){" + prefix + "return " + value.text + ";}")
+        i = value.next
+        if w[i] == "," { i = i + 1 }
+    }
+    return part("([&](){const auto& v=" + subject.text + ";static_assert(" + count + "==" + str(arms.len()) + ",\"non_exhaustive\");" + arms.join("") + "panic(\"unmatched\");}())",i+1)
+}
+
+fn order_fields(w: [str], tag: str, names: [str], values: [str]) -> str {
+    let i = 0
+    while w[i] != "" && !(w[i] == "struct" && w[i+1] == tag) { i = i + 1 }
+    assert w[i] == "struct"
+    while w[i] != "{" { i = i + 1 }
+    i = i + 1
+    let sorted: [str] = []
+    while w[i] != "}" {
+        let j = 0
+        while j < names.len() && names[j] != w[i] { j = j + 1 }
+        if j == names.len() { log("missing field " + tag + "." + w[i]) assert false }
+        sorted.push(values[j])
+        let field = datatype(w,i+2)
+        i = field.next
+        if w[i] == "," { i = i + 1 }
+    }
+    assert sorted.len() == names.len()
+    return sorted.join(",")
+}
+
+fn method_key(w: [str], start: u64, receiver: str) -> Fragment {
+    assert w[start] == "fn" && w[start+2] == "("
+    let i = start + 3
+    let params: [str] = []
+    while w[i] != ")" {
+        assert w[i+1] == ":"
+        let arg = datatype(w,i+2)
+        let paramType = arg.text
+        if paramType == "c_Self" { paramType = receiver }
+        if params.len() == 0 { assert paramType == receiver }
+        params.push(paramType)
+        i = arg.next
+        if w[i] == "," { i = i + 1 }
+    }
+    assert params.len() > 0
+    i = i + 1
+    let result = "void"
+    if w[i] == "->" {
+        let output = datatype(w,i+1)
+        result = output.text
+        if result == "c_Self" { result = receiver }
+        i = output.next
+    }
+    return part(w[start+1] + "(" + params.join(",") + ")->" + result,i)
+}
+
+fn verify_impl(w: [str], name: str, receiver: str, start: u64) {
+    let i = 0
+    while w[i] != "" && !(w[i] == "trait" && w[i+1] == name) { i = i + 1 }
+    assert w[i] == "trait" && w[i+2] == "{"
+    i = i + 3
+    let needed: [str] = []
+    while w[i] != "}" {
+        let signature = method_key(w,i,receiver)
+        needed.push(signature.text)
+        i = signature.next
+        if w[i] == ";" { i = i + 1 }
+    }
+    assert needed.len() > 0
+    i = start
+    let provided: [str] = []
+    while w[i] != "}" {
+        let implementation = method_key(w,i,receiver)
+        provided.push(implementation.text)
+        i = implementation.next
+        assert w[i] == "{"
+        let depth = 1
+        i = i + 1
+        while depth > 0 {
+            if w[i] == "{" { depth = depth + 1 }
+            if w[i] == "}" { depth = depth - 1 }
+            i = i + 1
+        }
+        if w[i] == ";" { i = i + 1 }
+    }
+    for expected in needed {
+        let matches = 0
+        for actual in provided { if actual == expected { matches = matches + 1 } }
+        if matches != 1 { log("expected method " + expected) assert false }
+    }
+    assert needed.len() == provided.len()
+}
+
+fn primary(w: [str], start: u64) -> Fragment {
+    let token = w[start]
+    let i = start + 1
+    assert token.len() > 0
+    if token == "match" { return pattern(w,i) }
+    if token == "None" { return part("std::nullopt",i) }
+    if token == "if" {
+        let cond = expression(w,i)
+        let yes = block(w,cond.next,true)
+        assert w[yes.next] == "else"
+        let no = block(w,yes.next+1,true)
+        return part("([&](){if(" + cond.text + ")" + yes.text + "else" + no.text + "}())",no.next)
+    }
+    if token == "fork" {
+        let body = block(w,i,true)
+        return part("spawn([=]()" + body.text + ")",body.next)
+    }
+    if token == "|" {
+        assert w[i+1] == "|"
+        let body = expression(w,i+2)
+        return part("[&](const auto& " + ident(w[i]) + "){return " + body.text + ";}",body.next)
+    }
+    if token == "[" {
+        let items: [str] = []
+        while w[i] != "]" {
+            let item = expression(w,i)
+            items.push(item.text)
+            i = item.next
+            if w[i] == "]" { break }
+            assert w[i] == ","
+            i = i + 1
+        }
+        if items.len() == 0 { return part("{}",i+1) }
+        return part("std::vector{" + items.join(",") + "}",i+1)
+    }
+    if token == "move" || token == "-" {
+        let arg = operand(w,i)
+        if token == "move" { return part("std::move(" + arg.text + ")",arg.next) }
+        if digit(w[i].byte(0)) && arg.text.slice(0,3) == "u64" { return part("(-i64(" + arg.text + "))",arg.next) }
+        return part("(-" + arg.text + ")",arg.next)
+    }
+    if token == "!" {
+        let arg = operand(w, i)
+        return part("(!" + arg.text + ")", arg.next)
+    }
+    if token == "(" {
+        let inner = expression(w, i)
+        assert w[inner.next] == ")"
+        return part("(" + inner.text + ")", inner.next + 1)
+    }
+    if token == "true" || token == "false" { return part(token, i) }
+    if token.byte(0) == 34 || (token.len() >= 3 && token.byte(1) == 35) { return part(literal(token),i) }
+    if digit(token.byte(0)) { return part(number(token), i) }
+    if (token == "Vec" || token == "Map" || token == "Set" || token == "Channel") && w[i] == "." {
+        let method = w[i+1]
+        assert w[i+2] == "<"
+        let value = datatype(w,i+3)
+        let pos = value.next
+        let base = "Channel"
+        if token == "Vec" {
+            if method == "filled" { base = "filled_vec" } else { base = "reserve_vec" }
+        }
+        if token == "Map" { base = "std::map" }
+        if token == "Set" { base = "std::set" }
+        let types = value.text
+        if w[pos] == "," {
+            let second = datatype(w,pos+1)
+            types = types + "," + second.text
+            pos = second.next
+        }
+        assert w[pos] == ">" && w[pos+1] == "("
+        let params = arguments(w,pos+2)
+        return part(base + "<" + types + ">(" + params.text + ")",params.next)
+    }
+    let name = ident(token)
+    if w[i] == "(" {
+        let args = arguments(w, i + 1)
+        if module_for(token) != "" { name = "lib_" + token }
+        if token == "Ok" { name = "ok_value" }
+        if token == "Err" { name = "err_value" }
+        if token == "Some" { name = "std::make_optional" }
+        if token == "str" { name = "show" }
+        if token == "print" { return part("print(show(" + args.text + "))",args.next) }
+        if token == "join" { name = "finish" }
+        if token == "f64" { name = "f64" }
+        if token == "len" { return part("u64((" + args.text + ").size())",args.next) }
+        if token == "read_all" { name = "read_all" }
+        if token == "parse_u64" { name = "parse_u64" }
+        return part(name + "(" + args.text + ")", args.next)
+    }
+    if token.byte(0) >= 65 && token.byte(0) <= 90 && w[i] == "." {
+        let constructor = name + "::" + ident(w[i+1])
+        if w[i+2] == "(" {
+            let variant = arguments(w,i+3)
+            return part(constructor + "(" + variant.text + ")",variant.next)
+        }
+        return part(constructor + "()",i+2)
+    }
+    if token.byte(0) >= 65 && token.byte(0) <= 90 && w[i] == "{" {
+        let values: [str] = []
+        let fieldNames: [str] = []
+        i = i + 1
+        while w[i] != "}" {
+            fieldNames.push(w[i])
+            if w[i + 1] == ":" {
+                let field = expression(w, i + 2)
+                values.push(field.text)
+                i = field.next
+            } else {
+                values.push(ident(w[i]))
+                i = i + 1
+            }
+            if w[i] == "}" { break }
+            assert w[i] == ","
+            i = i + 1
+        }
+        return part(name + "{" + order_fields(w,token,fieldNames,values) + "}", i + 1)
+    }
+    return part(name, i)
+}
+
+fn operand(w: [str], start: u64) -> Fragment {
+    let item = primary(w, start)
+    let code = item.text
+    let i = item.next
+    while w[i] == "[" || w[i] == "." {
+        if w[i] == "[" {
+            let index = expression(w, i + 1)
+            assert w[index.next] == "]"
+            code = "element(" + code + "," + index.text + ")"
+            i = index.next + 1
+            continue
+        }
+        let member = w[i + 1]
+        i = i + 2
+        if w[i] != "(" {
+            code = code + "." + ident(member)
+            continue
+        }
+        let args = arguments(w, i + 1)
+        i = args.next
+        if member == "len" { code = "u64(" + code + ".size())" continue }
+        if member == "push" { code = code + ".push_back(" + args.text + ")" continue }
+        if member == "unwrap_or" && args.text == "{}" { code = "otherwise_empty(" + code + ")" continue }
+        if member == "remove" { code = "bool(" + code + ".erase(" + args.text + "))" continue }
+        if member == "to_f64" { code = "f64(" + code + ")" continue }
+        if member == "sort" { code = "sort_vec(" + code + ")" continue }
+        if member == "trim" { code = "trim(" + code + ")" continue }
+        if member == "is_ok" { code = "(" + code + ".index()==0)" continue }
+        if member == "is_some" { code = code + ".has_value()" continue }
+        if member == "send" || member == "receive" || member == "close" || member == "insert" {
+            code = code + "." + member + "(" + args.text + ")"
+            continue
+        }
+        if member == "set" { code = code + ".insert_or_assign(" + args.text + ")" continue }
+        if member == "contains" { code = "includes_value(" + code + "," + args.text + ")" continue }
+        let helper = ""
+        if member == "split" { helper = "split_text" }
+        if member == "get" { helper = "lookup" }
+        if member == "unwrap_or" { helper = "fallback" }
+        if member == "map" || member == "filter" || member == "all" || member == "any" { helper = "vec_" + member }
+        if member == "slice" { helper = "slice_bytes" }
+        if member == "byte" { helper = "byte_at" }
+        if member == "join" { helper = "join_text" }
+        if helper == "" {
+            let extra = ""
+            if args.text != "" { extra = "," + args.text }
+            code = "method_" + ident(member) + "(" + code + extra + ")"
+            continue
+        }
+        code = helper + "(" + code + "," + args.text + ")"
+    }
+    return part(code, i)
+}
+
+fn expression(w: [str], start: u64) -> Fragment {
+    return parse_binary(w,start,1)
+}
+
+fn parse_binary(w: [str], start: u64, minimum: u64) -> Fragment {
+    let first = operand(w, start)
+    let code = first.text
+    let i = first.next
+    while precedence(w[i]) >= minimum {
+        let op = w[i]
+        let rhs = parse_binary(w, i + 1,precedence(op)+1)
+        if op == "%" || op == "/" {
+            code = "divisor(" + code + "," + rhs.text + "," + str(op == "%") + ")"
+        } else {
+            code = "(" + code + " " + op + " " + rhs.text + ")"
+        }
+        i = rhs.next
+    }
+    return part(code, i)
+}
+
+// Recognize a single append whose value depends only on the induction
+// variable and numeric literals. Never batch observable calls or self-reads.
+fn bulk_append(w: [str], pos: u64, index: str, startCode: str, endCode: str) -> Fragment {
+    let skip = part("",pos)
+    if w[pos] != "{" || w[pos+1] == "}" || w[pos+2] != "." || w[pos+3] != "push" || w[pos+4] != "(" { return skip }
+    let j = pos+5
+    let depth = 1
+    while depth > 0 {
+        let item = w[j]
+        if item == "" { return skip }
+        if item == "(" { depth = depth + 1 }
+        if item == ")" { depth = depth - 1 }
+        if item != index && !digit(item.byte(0)) && item != "+" && item != "-" && item != "*" && item != "%" && item != "/" && item != "(" && item != ")" { return skip }
+        j = j + 1
+    }
+    if w[j] != "}" { return skip }
+    let value = expression(w,pos+5)
+    if value.next != j-1 { return skip }
+    let output = ident(w[pos+1])
+    let code = "{const u64 begin_index=" + startCode + ";const u64 end_index=" + endCode + ";"
+    return part(code + "append_range(" + output + ",begin_index,end_index,[](u64 " + ident(index) + "){return " + value.text + ";});}",j+1)
+}
+
+fn block(w: [str], start: u64, tail: bool) -> Fragment {
+    assert w[start] == "{"
+    let i = start + 1
+    let lines: [str] = []
+    while w[i] != "}" {
+        let keyword = w[i]
+        if keyword == ";" { i = i + 1 continue }
+        if keyword == "provide" && w[i+1] == "MemFs" {
+            let scopeBody = block(w,i+2,tail)
+            lines.push("{ProvideMemoryFiles files;" + scopeBody.text + "}")
+            i = scopeBody.next
+            continue
+        }
+        if keyword == "scope" {
+            let scoped = block(w,i+1,tail)
+            lines.push(scoped.text)
+            i = scoped.next
+            continue
+        }
+        if keyword == "for" {
+            let indexName = w[i+1]
+            let variable = ident(indexName)
+            assert w[i+2] == "in"
+            let first = expression(w,i+3)
+            i = first.next
+            let header = "const auto& " + variable + ":" + first.text
+            if w[i] == ".." {
+                let end = expression(w,i+1)
+                let batch = bulk_append(w,end.next,indexName,first.text,end.text)
+                if batch.text != "" {
+                    lines.push(batch.text)
+                    i = batch.next
+                    continue
+                }
+                header = "u64 " + variable + "=" + first.text + ",limit=" + end.text + ";" + variable + "<limit;++" + variable
+                i = end.next
+            }
+            let body = block(w,i,false)
+            lines.push("for(" + header + ")" + body.text)
+            i = body.next
+            continue
+        }
+        if keyword == "if" || keyword == "while" {
+            let cond = expression(w, i + 1)
+            let body = block(w, cond.next,false)
+            if tail && w[body.next] == "else" {
+                let alternate = block(w,body.next+1,false)
+                if w[alternate.next] == "}" {
+                    let yes = block(w,cond.next,true)
+                    let no = block(w,body.next+1,true)
+                    lines.push("if(" + cond.text + ")" + yes.text + "else" + no.text)
+                    i = no.next
+                    continue
+                }
+            }
+            lines.push(keyword + "(" + cond.text + ")" + body.text)
+            i = body.next
+            if w[i] == "else" {
+                let other = block(w, i + 1,false)
+                lines.push("else " + other.text)
+                i = other.next
+            }
+            continue
+        }
+        if keyword == "break" || keyword == "continue" {
+            lines.push(keyword + ";")
+            i = i + 1
+            continue
+        }
+        if keyword == "let" {
+            let variable = ident(w[i + 1])
+            let kind = "auto"
+            i = i + 2
+            if w[i] == ":" {
+                let explicit = datatype(w, i + 1)
+                kind = explicit.text
+                i = explicit.next
+            }
+            assert w[i] == "="
+            i = i + 1
+            if w[i] == "[" && w[i + 1] == "]" {
+                lines.push(kind + " " + variable + "{};")
+                i = i + 2
+                continue
+            }
+            let value = expression(w, i)
+            i = value.next
+            if w[i] == "?" {
+                let tmp = "checked_" + variable
+                lines.push("auto " + tmp + " = " + value.text + "; if(!good(" + tmp + ")) return propagate(" + tmp + ");")
+                lines.push(kind + " " + variable + " = contents(" + tmp + ");")
+                i = i + 1
+            } else {
+                lines.push(kind + " " + variable + " = " + value.text + ";")
+            }
+            continue
+        }
+        if keyword == "return" || keyword == "assert" {
+            let value = expression(w, i + 1)
+            if keyword == "return" { lines.push("return " + value.text + ";") }
+            if keyword == "assert" { lines.push("if(!(" + value.text + ")) panic(\"assertion failed\");") }
+            i = value.next
+            continue
+        }
+        let lhs = expression(w, i)
+        i = lhs.next
+        if w[i] == "=" {
+            let rhs = expression(w, i + 1)
+            lines.push(lhs.text + " = " + rhs.text + ";")
+            i = rhs.next
+        } else {
+            if tail && w[i] == "}" { lines.push("return " + lhs.text + ";") } else { lines.push(lhs.text + ";") }
+        }
+    }
+    return part("{\n" + lines.join("\n") + "\n}", i + 1)
+}
+
+fn enumeration(w: [str], start: u64, name: str) -> Fragment {
+    assert w[start] == "{"
+    let variants: [str] = []
+    let functions: [str] = []
+    let i = start + 1
+    while w[i] != "}" {
+        let tag = ident(w[i])
+        let index = str(variants.len())
+        i = i + 1
+        let kind = "std::monostate"
+        let param = ""
+        let argument = ""
+        if w[i] == "(" {
+            let payload = datatype(w,i+1)
+            kind = payload.text
+            param = "const " + kind + "& x"
+            argument = ",x"
+            assert w[payload.next] == ")"
+            i = payload.next + 1
+            functions.push("const auto& get_" + tag + "()const{return std::get<" + index + ">(data);}")
+        }
+        variants.push(kind)
+        functions.push("bool is_" + tag + "()const{return data.index()==" + index + ";}")
+        functions.push("static " + name + " " + tag + "(" + param + "){return {V(std::in_place_index<" + index + ">" + argument + ")};}")
+        if w[i] == "," { i = i + 1 }
+    }
+    let code = "struct " + name + "{using V=std::variant<" + variants.join(",") + ">;V data;static constexpr int alternatives=" + str(variants.len()) + ";"
+    return part(code + functions.join("") + "};",i+1)
+}
+
+// Reject reuse after consumption, including inside interpolation. This pass
+// is conservative across branches and checks project source before emission.
+fn check_values(w: [str], start: u64, end: u64) {
+    let i = start
+    while i < end {
+        let consume = w[i] == "move"
+        let handle = w[i] == "join" && w[i-1] != "." && w[i+1] == "("
+        if consume || handle {
+            let pos = i + 1
+            if handle { pos = i + 2 assert w[pos+1] == ")" }
+            let name = w[pos]
+            assert letter(name.byte(0))
+            let j = pos + 1
+            while j < end {
+                if w[j] == name && w[j-1] != "." && w[j+1] != ":" {
+                    log("consumed: " + name + " at token " + str(j))
+                    assert false
+                }
+                if w[j].byte(0) == 34 && w[j].contains("$" + name) {
+                    log("consumed in interpolation: " + name)
+                    assert false
+                }
+                j = j + 1
+            }
+        }
+        if w[i] == "for" && w[i+2] == "in" && w[i+4] == "{" {
+            let owner = w[i+3]
+            let depth = 1
+            let j = i + 5
+            while depth > 0 && j < end {
+                if w[j] == "{" { depth = depth + 1 }
+                if w[j] == "}" { depth = depth - 1 }
+                if w[j] == owner && (w[j+1] == "=" || (w[j+1] == "." && (w[j+2] == "push" || w[j+2] == "sort"))) {
+                    log("mutation during iteration: " + owner)
+                    assert false
+                }
+                j = j + 1
+            }
+        }
+        i = i + 1
+    }
+}
+
+fn translate(w: [str], testing: bool) -> str {
+    let tests: [str] = []
+    let list: [str] = []
+    let include = "#define YNS_TASKS\n#include \"runtime.hpp\"\n#include \"channel.hpp\"\n#include \"outcome.hpp\"\n"
+    include = include + "#include \"native.hpp\"\n"
+    let setup = ""
+    let k = 0
+    while w[k] != "" {
+        if w[k+1] == "(" {
+            let module = module_for(w[k])
+            if module != "" {
+                let header = "#include \"" + module + ".hpp\"\n"
+                if !include.contains(header) {
+                    include = include + header
+                }
+                if module == "host" { setup = "for(int i=1;i<argc;++i)app_args.emplace_back(argv[i]);" }
+            }
+        }
+        k = k + 1
+    }
+    let foundMain = false
+    let headers: [str] = []
+    let t = 0
+    while w[t] != "" {
+        if w[t] == "trait" { headers.push("template<class T> struct bound_" + ident(w[t+1]) + " : std::false_type {};") }
+        t = t + 1
+    }
+    let definitions: [str] = []
+    let receiver = ""
+    let i = 0
+    while w[i] != "" {
+        let keyword = w[i]
+        if keyword == "}" && receiver != "" { receiver = "" i = i + 1 continue }
+        if keyword == "trait" {
+            i = i + 3
+            while w[i] != "}" { i = i + 1 }
+            i = i + 1
+            continue
+        }
+        if keyword == "impl" {
+            assert w[i+2] == "for"
+            let target = datatype(w,i+3)
+            receiver = target.text
+            assert w[target.next] == "{"
+            verify_impl(w,w[i+1],receiver,target.next+1)
+            headers.push("template<> struct bound_" + ident(w[i+1]) + "<" + receiver + "> : std::true_type {};")
+            i = target.next + 1
+            continue
+        }
+        if keyword == "pub" || keyword == "priv" { i = i + 1 continue }
+        if keyword == "test" {
+            let title = w[i+1]
+            i = i + 2
+            let category = "unit"
+            if w[i] == "(" { category = "property" }
+            list.push("print(str(\"" + category + " \")+" + title + ");")
+            let prefix = ""
+            if w[i] == "(" {
+                let counter = ident(w[i+1])
+                prefix = "for(u64 " + counter + "=seed_start;" + counter + "<seed_end;++" + counter + ")"
+                i = i + 5
+            }
+            let body = block(w,i,false)
+            check_values(w,i,body.next)
+            tests.push("if(argc==1||selected==" + str(tests.len()) + "){" + prefix + body.text + "}")
+            i = body.next
+            continue
+        }
+        let name = ident(w[i + 1])
+        if name == "c_main" { foundMain = true }
+        i = i + 2
+        if keyword == "enum" {
+            let decl = enumeration(w,i,name)
+            headers.push(decl.text)
+            i = decl.next
+            continue
+        }
+        let typeNames: [str] = []
+        let constraints = ""
+        let generic = ""
+        if w[i] == "<" {
+            i = i + 1
+            let types: [str] = []
+            while w[i] != ">" {
+                typeNames.push(ident(w[i]))
+                types.push("class " + ident(w[i]))
+                i = i + 1
+                if w[i] == ":" {
+                    constraints = constraints + "static_assert(bound_" + ident(w[i+1]) + "<" + ident(w[i-1]) + ">::value,\"constraint\");"
+                    i = i + 2
+                }
+                if w[i] == "," { i = i + 1 }
+            }
+            generic = "template<" + types.join(",") + "> "
+            i = i + 1
+        }
+        if keyword == "struct" {
+            assert w[i] == "{"
+            i = i + 1
+            let fields: [str] = []
+            let guide: [str] = []
+            while w[i] != "}" {
+                assert w[i + 1] == ":"
+                let field = datatype(w, i + 2)
+                guide.push(field.text)
+                fields.push(field.text + " " + ident(w[i]) + ";")
+                i = field.next
+                if w[i] == "}" { break }
+                assert w[i] == ","
+                i = i + 1
+            }
+            headers.push(generic + "struct " + name + "{" + constraints + fields.join(" ") + "};")
+            if generic != "" { headers.push(generic + name + "(" + guide.join(",") + ")->" + name + "<" + typeNames.join(",") + ">;") }
+            i = i + 1
+            continue
+        }
+        assert keyword == "fn" && w[i] == "("
+        i = i + 1
+        let params: [str] = []
+        while w[i] != ")" {
+            assert w[i + 1] == ":"
+            let param = datatype(w, i + 2)
+            let paramType = param.text
+            if paramType == "c_Self" { paramType = receiver }
+            params.push("const " + paramType + "& " + ident(w[i]))
+            i = param.next
+            if w[i] == ")" { break }
+            assert w[i] == ","
+            i = i + 1
+        }
+        i = i + 1
+        let output = "void"
+        if w[i] == "->" {
+            let result = datatype(w, i + 1)
+            output = result.text
+            i = result.next
+        }
+        if receiver != "" {
+            name = "method_" + name
+            if output == "c_Self" { output = receiver }
+        }
+        let signature = generic + "static " + output + " " + name + "(" + params.join(",") + ")"
+        headers.push(signature + ";")
+        let body = block(w, i,output != "void")
+        check_values(w,i,body.next)
+        definitions.push(signature + "{" + constraints + body.text + "}")
+        i = body.next
+    }
+    let entry = ""
+    if foundMain { entry = "c_main();" }
+    if testing {
+        entry = "if(argc>1&&str(argv[1])==\"--list\"){" + list.join("") + "return 0;}\n"
+        entry = entry + "const u64 selected=argc>1?parse_u64(argv[1]):0, seed_start=argc>2?parse_u64(argv[2]):0, seed_end=argc>2?seed_start+1:256;\n" + tests.join("\n")
+    }
+    return include + headers.join("\n") + "\n" + definitions.join("\n") + "\nint main(int argc,char** argv){" + setup + entry + "}"
+}
+
+// Lower numeric programs into scalar YNS. Use locals for shared subexpressions.
+struct Tensor { label: str, items: [str], vector: bool, next: u64 }
+
+fn tensor(items: [str], vector: bool, next: u64) -> Tensor {
+    return Tensor { label: "", items: items, vector: vector, next: next }
+}
+
+fn model_atom(w: [str], start: u64, symbols: [Tensor]) -> Tensor {
+    let token = w[start]
+    let i = start + 1
+    let values: [str] = []
+    if token == "[" {
+        while w[i] != "]" {
+            let item = model_expr(w,i,symbols,1)
+            assert !item.vector
+            values.push(item.items[0])
+            i = item.next
+            if w[i] == "]" { break }
+            assert w[i] == ","
+            i = i + 1
+        }
+        assert values.len() > 0
+        return tensor(values,true,i+1)
+    }
+    if digit(token.byte(0)) {
+        if token.contains(".") || token.contains("e") || token.contains("E") { values.push(token) } else { values.push(token + ".0") }
+        return tensor(values,false,i)
+    }
+    if token == "-" {
+        let value = model_atom(w,i,symbols)
+        for x in value.items { values.push("(-" + x + ")") }
+        return tensor(values,value.vector,value.next)
+    }
+    if token == "(" || token == "relu" || token == "sum" || token == "dot" {
+        if token != "(" { assert w[i] == "(" i = i + 1 }
+        let left = model_expr(w,i,symbols,1)
+        i = left.next
+        if token == "dot" {
+            assert w[i] == ","
+            let right = model_expr(w,i+1,symbols,1)
+            assert left.vector && right.vector
+            left = pairwise(left,right,"*")
+            i = right.next
+        }
+        assert w[i] == ")"
+        if token == "(" { return tensor(left.items,left.vector,i+1) }
+        if token == "relu" {
+            for x in left.items { values.push("(if " + x + " <= 0.0 { 0.0 } else { " + x + " })") }
+            return tensor(values,left.vector,i+1)
+        }
+        assert left.vector
+        values.push("(" + left.items.join(" + ") + ")")
+        return tensor(values,false,i+1)
+    }
+    for binding in symbols {
+        if token == binding.label { return tensor(binding.items,binding.vector,i) }
+    }
+    assert false
+    return tensor(values,false,i)
+}
+
+fn pairwise(a: Tensor, b: Tensor, op: str) -> Tensor {
+    let values: [str] = []
+    if a.vector && b.vector { assert a.items.len() == b.items.len() }
+    let length = a.items.len()
+    if b.vector { length = b.items.len() }
+    for k in 0..length {
+        let x = a.items[0]
+        let y = b.items[0]
+        if a.vector { x = a.items[k] }
+        if b.vector { y = b.items[k] }
+        values.push("(" + x + " " + op + " " + y + ")")
+    }
+    return tensor(values,a.vector || b.vector,b.next)
+}
+
+fn model_expr(w: [str], start: u64, symbols: [Tensor], minimum: u64) -> Tensor {
+    let lhs = model_atom(w,start,symbols)
+    while true {
+        let op = w[lhs.next]
+        let level = 0
+        if op == "+" || op == "-" { level = 1 }
+        if op == "*" || op == "/" { level = 2 }
+        if level < minimum { break }
+        let rhs = model_expr(w,lhs.next+1,symbols,level+1)
+        lhs = pairwise(lhs,rhs,op)
+    }
+    return lhs
+}
+
+fn lower_model(w: [str], name: str, standalone: bool) -> str {
+    let params: [str] = []
+    let defaults: [str] = []
+    let lines: [str] = []
+    let symbols: [Tensor] = []
+    let i = 0
+    while w[i] == "input" || w[i] == "let" {
+        let label = w[i+1]
+        assert w[i+2] == "="
+        for previous in symbols { assert previous.label != label }
+        let value = model_expr(w,i+3,symbols,1)
+        let names: [str] = []
+        if w[i] == "input" { assert i == 0 && value.vector && value.items.len() <= 512 }
+        for item in value.items {
+            let local = "val_" + str(i) + "_" + str(names.len())
+            if w[i] == "input" {
+                params.push(local + ": f64")
+                defaults.push(item)
+            } else {
+                lines.push("let " + local + " = " + item)
+            }
+            names.push(local)
+        }
+        symbols.push(Tensor { label: label, items: names, vector: value.vector, next: 0 })
+        i = value.next
+    }
+    assert w[i] == "return"
+    let output = model_expr(w,i+1,symbols,1)
+    assert !output.vector && w[output.next] == ""
+    let source = "fn " + name + "(" + params.join(",") + ") -> f64 {\n" + lines.join("\n") + "\nreturn " + output.items[0] + "\n}\n"
+    if standalone { source = source + "fn main(){print(" + name + "(" + defaults.join(",") + "))}" }
+    return source
+}
+
+fn parent_path(path: str) -> str {
+    let i = path.len()
+    while i > 0 {
+        i = i - 1
+        if path.byte(i) == 47 || path.byte(i) == 92 { return path.slice(0,i+1) }
+    }
+    return ""
+}
+
+fn imports(path: str, depth: u64, listing: bool) -> [str] {
+    assert depth < 64
+    if listing { print(path) }
+    let file = read_file(path)
+    assert file.is_ok()
+    let words = scan(file.unwrap_or(""))
+    if words[0] == "input" || words[0] == "return" || words[0] == "let" {
+        return scan(lower_model(words,"predict",true))
+    }
+    let result: [str] = []
+    let i = 0
+    while words[i] != "" {
+        if words[i] == "model" {
+            assert words[i+2] == "from"
+            let location = words[i+3]
+            let modelPath = parent_path(path) + location.slice(1,location.len()-1)
+            if listing { print(modelPath) }
+            let data = read_file(modelPath)
+            assert data.is_ok()
+            let generated = scan(lower_model(scan(data.unwrap_or("")),words[i+1],false))
+            let p = 0
+            while generated[p] != "" { result.push(generated[p]) p = p + 1 }
+            i = i + 4
+            continue
+        }
+        if words[i] == "use" {
+            let quoted = words[i+1]
+            let relative = quoted.slice(1,quoted.len()-1)
+            let childPath = parent_path(path) + relative
+            if relative.byte(0) == 64 {
+                assert !listing
+                childPath = env("YNS_DEP_" + relative.slice(1,relative.len())).unwrap_or("")
+                if childPath == "" { log("unregistered package " + relative) assert false }
+            }
+            let child = imports(childPath,depth+1,listing)
+            let j = 0
+            while child[j] != "" {
+                result.push(child[j])
+                j = j + 1
+            }
+            i = i + 2
+        } else {
+            result.push(words[i])
+            i = i + 1
+        }
+    }
+    result.push("")
+    return result
+}
+
+fn main() {
+    let options = args()
+    if options.len() > 0 {
+        let testing = options.len() > 1 && options[1] == "test"
+        let listing = options.len() > 1 && options[1] == "deps"
+        let words = imports(options[0],0,listing)
+        if !listing {
+            if options.len() > 1 && options[1] == "outline" {
+                let cursor = 0
+                while words[cursor] != "" {
+                    let tag = words[cursor]
+                    if tag == "fn" || tag == "struct" || tag == "enum" || tag == "trait" || tag == "test" {
+                        print(tag + " " + words[cursor+1])
+                    }
+                    cursor = cursor + 1
+                }
+            } else { print(translate(words,testing)) }
+        }
+    } else {
+        print(translate(scan(read_all(4194304)),false))
+    }
+}

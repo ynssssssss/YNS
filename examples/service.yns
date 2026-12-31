@@ -1,0 +1,20 @@
+fn route(verb: str, path: str, body: str) -> Result<str> {
+    if verb == "GET" && path == "/health" { return Ok("ready") }
+    if verb == "POST" && path == "/echo" { return Ok(body) }
+    Err("unknown endpoint")
+}
+
+fn main() {
+    let port = parse_u64(args().get(0).unwrap_or("8080"))
+    let count = parse_u64(args().get(1).unwrap_or("0"))
+    let address = args().get(2).unwrap_or("127.0.0.1")
+    let result = http_serve_on(address, port, count, route)
+    print(match result { Ok(n) => "Served $n", Err(reason) => reason })
+}
+
+test "route without a socket" {
+    assert route("GET", "/health", "").unwrap_or("") == "ready"
+    assert route("POST", "/echo", "hello").unwrap_or("") == "hello"
+    assert !route("GET", "/other", "").is_ok()
+    assert !http_serve_on("", 12345, 1, route).is_ok()
+}

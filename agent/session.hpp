@@ -1,0 +1,187 @@
+#pragma once
+#include "front.hpp"
+#include <variant>
+namespace yns {
+using Value=variant<U,string>;
+struct Machine {
+    const Program& p;
+    string input,output;
+    U budget=1000000;
+    explicit Machine(const Program& program):p(program){}
+    Value eval(const Function& f,const vector<Value>& args,int depth=0){
+        if(depth>128)fail(f.name,"recursion_limit","Agent evaluation exceeded 128 calls");
+        vector<Value> locals(f.locals),stack;
+        copy(args.begin(),args.end(),locals.begin());
+        auto pop=[&](){auto v=move(stack.back());stack.pop_back();return v;};
+        auto num=[&](){return get<U>(pop());};
+        for(size_t pc=0;pc<f.code.size();){
+            const auto& op=f.code[pc++];auto& k=op.kind;
+            if(!budget--)fail(f.name,"step_limit","Agent evaluation exceeded its instruction budget");
+            if(k=="const")stack.emplace_back(op.n);
+            else if(k=="str")stack.emplace_back(op.text);
+            else if(k=="load")stack.push_back(locals.at(op.n));
+            else if(k=="store")locals.at(op.n)=pop();
+            else if(k=="ret")return pop();
+            else if(k=="jmp")pc=op.n;
+            else if(k=="jz"){if(!num())pc=op.n;}
+            else if(k=="!")stack.emplace_back(U(!num()));
+            else if(k=="call"){
+                auto& callee=p.at(op.text);
+                vector<Value> callArgs(stack.end()-op.n,stack.end());stack.resize(stack.size()-op.n);
+                auto x=eval(callee,callArgs,depth+1);
+                if(callee.result!="void")stack.push_back(move(x));
+            }else if(k=="assert"){
+                if(!num())fail(f.body.at(op.pos),"assertion_failed","Assertion failed in "+f.name.s);
+            }else if(k=="print"){
+                if(op.text=="str")output+=get<string>(pop());
+                else if(op.text=="bool")output+=num()?"true":"false";
+                else output+=to_string(num());
+                output+='\n';
+                if(output.size()>1048576)fail(f.name,"output_limit","Exceeded 1 MiB output");
+            }else if(k=="read_all"){
+                if(input.size()>num())fail(f.body.at(op.pos),"input_limit","Input exceeds byte limit");
+                stack.emplace_back(input);input.clear();
+            }else if(k=="trim"){
+                auto s=get<string>(pop());auto first=s.find_first_not_of(" \r\n\t");
+                stack.emplace_back(first==string::npos?string():s.substr(first,s.find_last_not_of(" \r\n\t")-first+1));
+            }else if(k=="parse_u64"){
+                auto s=get<string>(pop());U x=0;auto end=s.data()+s.size();auto parsed=from_chars(s.data(),end,x);
+                if(parsed.ec!=errc()||parsed.ptr!=end)fail(f.body.at(op.pos),"invalid_u64","Invalid unsigned decimal input");
+                stack.emplace_back(x);
+            }else {
+                if(op.text=="str"){
+                    auto b=get<string>(pop()),a=get<string>(pop());
+                    stack.emplace_back(U(k=="=="?a==b:a!=b));continue;
+                }
+                U b=num(),a=num(),x=0;
+                if(!b&&(k=="/"||k=="%"))fail(f.body.at(op.pos),"invalid_division","Division by zero");
+                if(k=="+")x=a+b;else if(k=="-")x=a-b;else if(k=="*")x=a*b;else if(k=="/")x=a/b;else if(k=="%")x=a%b;
+                else if(k=="==")x=a==b;else if(k=="!=")x=a!=b;else if(k=="<")x=a<b;else if(k==">")x=a>b;
+                else if(k=="<=")x=a<=b;else if(k==">=")x=a>=b;else throw logic_error(k);
+                stack.emplace_back(x);
+            }
+        }
+        throw logic_error("missing return");
+    }
+};
+set<string> impact(const Program& p,set<string> names){
+    map<string,vector<string>> reverse;
+    for(auto& [name,f]:p)for(auto& dep:f.calls)reverse[dep].push_back(name);
+    vector<string> work(names.begin(),names.end());
+    for(size_t i=0;i<work.size();++i)for(auto& n:reverse[work[i]])if(names.insert(n).second)work.push_back(n);
+    return names;
+}
+struct Session {
+    Program live;
+    set<string> passed;
+    U revision=0,state=0;
+    string root;
+    J update(const J& q){
+        auto file=fs::absolute(fs::u8path(q.at("file").get<string>())).lexically_normal();
+        J overlays=J::object();
+        if(q.contains("source"))overlays[file.u8string()]=q.at("source");
+        if(q.contains("overlays"))for(auto& [path,text]:q.at("overlays").items())
+            overlays[fs::absolute(fs::u8path(path)).lexically_normal().u8string()]=text;
+        Loader loader(overlays);loader.load(file);
+        Program& next=loader.p;
+        set<string> changed,checked;
+        bool reset=file.u8string()!=root;
+        for(auto& [name,f]:next){
+            auto prev=live.find(name);
+            bool dirty=reset||prev==live.end()||prev->second.source!=f.source||prev->second.name.file!=f.name.file;
+            if(dirty)changed.insert(name);
+            if(!dirty){
+                for(auto& call:prev->second.calls){
+                    if(!next.count(call)||next.at(call).signature!=live.at(call).signature){dirty=true;break;}
+                }
+            }
+            if(dirty){Checker(f,next).check();checked.insert(name);}
+            else{
+                f.code=prev->second.code;f.calls=prev->second.calls;f.locals=prev->second.locals;
+            }
+        }
+        for(auto& [name,f]:live)if(!next.count(name))changed.insert(name);
+        auto affected=impact(next,changed);
+        if(reset){passed.clear();state=0;}
+        for(auto& key:affected)passed.erase(key);
+        root=file.u8string();live.swap(next);++revision;
+        return {{"ok",true},{"checked",checked},{"affected",affected},{"reused",live.size()-checked.size()},{"revision",revision},{"files",loader.done.size()}};
+    }
+    J tests(const J& q){
+        J results=J::array();
+        size_t skipped=0,failed=0,matched=0;
+        string filter=q.value("filter","");
+        bool replay=q.contains("seed"),onlyChanged=q.value("changed",false);
+        if(replay&&!q.at("seed").is_number_unsigned())throw runtime_error("Expected unsigned seed");
+        for(auto& [key,f]:live){
+            if(!f.test)continue;
+            auto name=key.substr(5);
+            bool seeded=!f.args.empty();
+            if(name.find(filter)==string::npos||(replay&&!seeded)){++skipped;continue;}
+            ++matched;
+            if(!replay&&onlyChanged&&passed.count(key)){++skipped;continue;}
+            auto trial=[&](U n)->J{
+                Machine machine(live);
+                try{vector<Value> argv;if(seeded)argv.emplace_back(n);machine.eval(f,argv);return nullptr;}
+                catch(const Issue& e){return e.data;}
+            };
+            J item={{"name",name},{"ok",true}};
+            for(U i=0;i<(seeded&&!replay?256:1);++i){
+                U original=replay?q.at("seed").get<U>():(i*149+101)%256;
+                J problem=trial(original);
+                if(problem.is_null())continue;
+                ++failed;passed.erase(key);item["ok"]=false;
+                if(seeded){
+                    // Keep the same failure site. Exhaust the bounded domain,
+                    // then clear bits for large explicit replay seeds.
+                    U best=original;
+                    auto same=[&](U n){
+                        auto r=trial(n);
+                        return !r.is_null()&&r["code"]==problem["code"]&&r["file"]==problem["file"]&&r["line"]==problem["line"]&&r["column"]==problem["column"];
+                    };
+                    for(U n=0;n<min<U>(256,best);++n)if(same(n)){best=n;break;}
+                    if(best>=256)for(int bit=63;bit>=0;--bit){U smaller=best&~(U(1)<<bit);if(smaller<best&&same(smaller))best=smaller;}
+                    item["original_seed"]=original;item["seed"]=best;
+                    item["replay"]={{"op","test"},{"filter",name},{"seed",best}};
+                }
+                item["diagnostic"]=problem;break;
+            }
+            if(item["ok"]==true&&!replay)passed.insert(key);
+            results.push_back(item);
+        }
+        if(!matched&&(replay||!filter.empty()))throw runtime_error("No matching tests");
+        return {{"ok",failed==0},{"passed",results.size()-failed},{"failed",failed},{"skipped",skipped},{"results",results},{"revision",revision}};
+    }
+    J request(const J& q){
+        auto op=q.value("op","check");
+        static const set<string> valid={"check","reload","run","tick","test","impact","reset"};
+        if(!valid.count(op))throw runtime_error("Unknown operation "+op);
+        if(op=="reset"){*this=Session{};return {{"ok",true}};}
+        if(q.contains("revision")&&q.at("revision")!=revision)throw runtime_error("Stale revision");
+        J result={{"ok",true},{"revision",revision}};
+        if(q.contains("file"))result=update(q);
+        else if(!revision||q.contains("source")||q.contains("overlays")||op=="check"||op=="reload")throw runtime_error("Provide an entry file");
+        if(op=="check"||op=="reload")return result;
+        if(op=="test"){result.update(tests(q));return result;}
+        if(op=="impact"){
+            auto name=q.at("name").get<string>();
+            if(!live.count(name))throw runtime_error("Unknown declaration");
+            result["affected"]=impact(live,{name});return result;
+        }
+        if(op=="run"){
+            if(!live.count("main"))throw runtime_error("Missing main");
+            Machine m(live);m.input=q.value("stdin","");m.eval(live.at("main"),{});
+            result["stdout"]=m.output;return result;
+        }
+        if(op=="tick"){
+            auto name=q.value("name","step");
+            if(!live.count(name)||live.at(name).signature!="u64:u64")throw runtime_error("Expected fn step(state: u64) -> u64");
+            Machine m(live);
+            U previous=q.value("state",state);
+            state=get<U>(m.eval(live.at(name),{previous}));
+            result["state"]=state;result["stdout"]=m.output;return result;
+        }
+        throw runtime_error("Unknown operation "+op);
+    }
+};
+}

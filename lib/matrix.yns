@@ -1,0 +1,26 @@
+// Dense rank-two tensors, stored in row-major order.
+struct Matrix { rows: u64, cols: u64, data: Vec<f64> }
+
+fn matmul(a: Matrix, b: Matrix) -> Matrix {
+    assert a.cols == b.rows
+    assert a.data.len() == a.rows * a.cols
+    assert b.data.len() == b.rows * b.cols
+    let out = Vec.filled<f64>(a.rows * b.cols, 0.0)
+    for i in 0..a.rows {
+        for k in 0..a.cols {
+            let x = a.data[i * a.cols + k]
+            for j in 0..b.cols {
+                let index = i * b.cols + j
+                out[index] = out[index] + x * b.data[k * b.cols + j]
+            }
+        }
+    }
+    Matrix { rows: a.rows, cols: b.cols, data: move out }
+}
+
+fn matrix(rows: u64, cols: u64, values: [f64]) -> Matrix {
+    assert values.len() == rows * cols
+    let data = Vec.with_capacity<f64>(values.len())
+    for x in values { data.push(x) }
+    Matrix { rows, cols, data: move data }
+}

@@ -1,0 +1,34 @@
+fn main() {
+    let items = Vec.with_capacity<u64>(100)
+    for i in 0..100 { items.push(i * i) }
+    print(items[99])
+}
+
+test "append over an existing prefix" {
+    let items = [91,92]
+    for i in 5..33 { items.push((i + 1) * 2) }
+    assert items.len() == 30
+    assert items[1] == 92
+    assert items[2] == 12
+    assert items[29] == 66
+}
+
+test "empty and descending ranges" {
+    let items: [u64] = []
+    for i in 5..5 { items.push(i) }
+    for i in 7..1 { items.push(i % 0) }
+    assert items.len() == 0
+}
+
+test "reads of growing vector stay sequential" {
+    let items = [10]
+    for i in 0..10 { items.push(items[i] + 1) }
+    assert items[10] == 20
+}
+
+test "range remainder" (seed: u64) {
+    let items = Vec.with_capacity<u64>(seed)
+    for i in 0..seed { items.push(i % 17) }
+    assert items.len() == seed
+    for i in 0..seed { assert items[i] == i % 17 }
+}

@@ -1,0 +1,28 @@
+fn page_size() -> u64 {
+    parse_u64(read_file("settings/page.txt").unwrap_or("25").trim())
+}
+
+fn main() {
+    provide MemFs {
+        assert write_file("settings/page.txt","50").is_ok()
+        print(page_size())
+    }
+}
+
+test "in-memory provider crosses function and task boundaries" {
+    provide MemFs {
+        assert !exists("settings/page.txt")
+        assert page_size() == 25
+        assert write_file("settings/page.txt","50").unwrap_or(0) == 2
+        let worker = fork { page_size() }
+        assert join(worker) == 50
+        provide MemFs {
+            assert !exists("settings/page.txt")
+            assert write_file("settings/page.txt","7").is_ok()
+            assert page_size() == 7
+        }
+        assert page_size() == 50
+        assert !"abc".contains("z")
+        assert "abc".contains("b")
+    }
+}

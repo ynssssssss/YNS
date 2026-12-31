@@ -1,0 +1,19 @@
+fn main() {
+    let input = args()
+    let port = parse_u64(input[0])
+    let server = fork { http_serve_once(port, "hello") }
+    let url = "http://127.0.0.1:$port/demo"
+    let answer = "pending"
+    for i in 0..8 {
+        sleep_ms(50)
+        let reply = http_get(url)
+        if reply.is_ok() {
+            answer = reply.unwrap_or("")
+            break
+        }
+    }
+    let request = join(server)
+    assert answer == "hello"
+    assert request.unwrap_or("").contains("GET /demo")
+    print(answer)
+}

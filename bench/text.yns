@@ -1,0 +1,9 @@
+
+fn main() {
+    let line = read_bytes(16777216)
+    let total = 0u64
+    for i in 0..line.len() {
+        if line.byte(i) == 44 { total = total + 1 }
+    }
+    print(total)
+}

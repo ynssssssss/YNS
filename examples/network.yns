@@ -1,0 +1,7 @@
+// Two hidden neurons and one output score.
+input features = [2, 1, -1]
+let hidden = relu([
+    dot(features, [0.5, -1, 2]) + 0.5,
+    dot(features, [1, 0.5, -1]) - 0.5
+])
+return dot(hidden, [0.25, 2]) + 1

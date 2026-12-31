@@ -1,0 +1,15 @@
+fn prime(n: u64) -> bool {
+    for d in 2..n {
+        if d * d > n { break }
+        if n % d == 0 { return false }
+    }
+    true
+}
+fn main() {
+    let count = parse_u64(read_all(128).trim())
+    let total = 0u64
+    for n in 2..count {
+        if prime(n) { total = total + 1 }
+    }
+    print(total)
+}

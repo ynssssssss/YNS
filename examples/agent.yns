@@ -1,0 +1,12 @@
+use "jobs.yns"
+model score from "network.yns"
+
+fn main() {
+    let jobs = [Job { id: 1, priority: 2 }, Job { id: 2, priority: 8 }]
+    let winner = next_job(jobs)
+    print("Selected job $winner")
+    print(fib(10))
+    print(score(2.0, 1.0, -1.0))
+}
+
+test "model inference" { assert score(2.0, 1.0, -1.0) == 7.0 }

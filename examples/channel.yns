@@ -1,0 +1,25 @@
+fn double<T: Number>(value: T) -> T { value + value }
+
+fn main() {
+    let work = Channel.new<u64>()
+    let producer = fork { work.send(double(21)) }
+    let value = work.receive(2000)
+    assert join(producer)
+    work.close()
+    print(value.unwrap_or(0))
+}
+
+test "closed channel drains pending data" {
+    let work = Channel.new<str>()
+    assert work.send("ready")
+    work.close()
+    assert !work.send("late")
+    assert work.receive(0).unwrap_or("") == "ready"
+    assert !work.receive(0).is_some()
+}
+
+test "receive timeout" {
+    let work = Channel.new<u64>()
+    assert !work.receive(1).is_some()
+    assert double(2.5) == 5.0
+}

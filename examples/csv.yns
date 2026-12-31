@@ -1,0 +1,25 @@
+use "../lib/csv.yns"
+
+fn main() {
+    let rows = csv_parse(read_all(16777216)).unwrap_or([])
+    print(rows.len())
+}
+
+test "CSV quoting and embedded newlines" {
+    let text = "a,b,\r\n\"two\nlines\",\"a,b\",\"\"\"yes\"\"\"\n"
+    let rows = csv_parse(text).unwrap_or([])
+    assert rows.len() == 2
+    assert rows[0][2] == ""
+    assert rows[1][0] == "two\nlines"
+    assert rows[1][1] == "a,b"
+    assert rows[1][2] == "\"yes\""
+    let again = csv_parse(csv_write(rows)).unwrap_or([])
+    assert again[1][2] == rows[1][2]
+}
+
+test "invalid data" {
+    assert !csv_parse("\"abc").is_ok()
+    assert !csv_parse("a\"b").is_ok()
+    assert !csv_parse("\"a\"b").is_ok()
+    assert csv_parse("").unwrap_or([]).len() == 0
+}

@@ -1,0 +1,46 @@
+struct Ticket { id: u64, title: str }
+struct Envelope<T> { value: T, attempts: u64 }
+
+enum Event { Created(Ticket), Closed(u64), Idle }
+
+trait Describe {
+    fn describe(self: Self) -> str
+}
+
+impl Describe for Ticket {
+    fn describe(self: Self) -> str {
+        str(self.id) + " " + self.title
+    }
+}
+
+fn summary<T: Describe>(entry: Envelope<T>) -> str {
+    entry.value.describe()
+}
+
+fn render(event: Event) -> str {
+    match event {
+        Created(ticket) => summary(Envelope { value: ticket, attempts: 1 }),
+        Closed(id) => "Closed $id",
+        Idle => "Waiting"
+    }
+}
+
+fn main() {
+    let ticket = Ticket { id: 42, title: "Compile YNS" }
+    print(render(Event.Created(ticket)))
+    print(render(Event.Closed(ticket.id)))
+    print(render(Event.Idle))
+}
+
+test "trait dispatch from a generic function" {
+    let item: Envelope<Ticket> = Envelope {
+        value: Ticket { id: 7, title: "Test" },
+        attempts: 1
+    }
+    assert summary(item) == "7 Test"
+}
+
+test "distinct payloads" {
+    assert render(Event.Closed(4)) == "Closed 4"
+    assert render(Event.Idle) == "Waiting"
+}
