@@ -1,96 +1,33 @@
-![YNS 3.1 Preview. The five-request demo used 495 tool-message tokens.](docs/yns.svg)
+<div align="center">
 
-[Quick start](#try-it-on-windows-x64) · [Agent protocol](AGENTS.md) · [Examples](examples/) · [Benchmarks](BENCHMARKS.md) · [MIT license](LICENSE)
+![YNS 3.1 preview. A five-request edit session used 495 tool-message tokens.](docs/yns.svg)
 
-# YNS 3.1 Preview
+**A programming language that tells coding agents what changed, what broke, and what to test next.**
 
-YNS gives coding agents a way to ask **what would break if I changed this function?** An agent can inspect callers, try an unsaved edit and run the tests that depend on it. The running program keeps its current state while the agent experiments.
+[Get started](#get-started) · [Agent skill](skills/yns/SKILL.md) · [Language guide](GUIDE.md) · [Benchmarks](BENCHMARKS.md) · [What's new](docs/3.1.md)
 
-[New in 3.1](docs/3.1.md) · Search a project within a byte budget, preview a multi-file rename, merge tested proposals and restore an editing session. Native apps gain range types, JSON serialization, capability checks and configurable Windows forms.
+</div>
 
-![Median edit and affected test time on a generated 101-file scalar project fell from 765 ms to 50 ms.](docs/scale.svg)
+YNS builds native Windows apps and gives AI agents a live session for editing small functions. An agent can ask who calls a function, send a patch, run the affected tests and keep the last working revision if the change fails.
 
-The warm edit took **93% less time** on this generated workload. On two complete example apps, reusing runtime headers cut median native check time by **76% for the HTTP service** and **82% for the SQLite ledger**. [Methods, raw samples and cross-language checks](BENCHMARKS.md)
+- **Spend less context on repeated code.** In a seven-request YNS session with 1,000 extra functions, compact patches and replies cut tool traffic from **67,005 to 15,592 tokens**. [See the counts](#how-many-tokens-does-an-edit-use)
+- **Get feedback on a small change.** In a generated 101-file project, YNS rechecked one declaration, reused 25,100 and ran one of 100 tests in **50 ms** median. [See the timings](#how-fast-is-feedback)
+- **Recover from mistakes.** A failed property test returns a small failing input and a replay request. A misspelled name can come back with a source location and a suggested replacement. [Inspect the transcript](bench/agent-proof.json)
 
-## Build a desktop app
+> [!NOTE]
+> **3.1 preview** · The live agent engine supports a scalar subset. Use the full compiler for desktop, database and HTTP apps. Native apps cannot hot-swap code yet.
 
-From a checkout on Windows x64, run this in PowerShell 7. The [installer](install.ps1) downloads the local Microsoft toolchain and builds YNS. Use a new project name and a trusted working directory.
+## Get started
 
-```powershell
-.\install.ps1
-.\yns.cmd init ledger expenses
-$report = .\yns.cmd verify ledger/main.yns --json | ConvertFrom-Json
-if (!$report.ok) { throw ($report | ConvertTo-Json -Depth 6) }
-Push-Location ledger
-try { & $report.path } finally { Pop-Location }
-```
-
-The [expense tracker](examples/expenses.yns) stores whole cents in SQLite, draws a category chart and exports CSV. It also runs as a CLI or read-only loopback service. [App walkthrough and target support](docs/apps.md) · [Coding agent skill](skills/yns/SKILL.md)
-
-Use the full Windows compiler for this app. The compact session below works on scalar programs such as [budget.yns](examples/budget.yns). Native desktop processes cannot hot-swap code in this preview.
-
-**Try this prompt with a coding agent**
-
-> Read skills/yns/SKILL.md. Create a new expenses project. Add a test for a category longer than 30 characters. Run verify and demonstrate CSV export in a temporary folder.
-
-## Send the change once
-
-With `examples/live.yns` loaded at revision 1, an agent can try a one-line edit without resending the program.
-
-```json
-{"op":"preview","revision":1,"patch":{"from":"n + 1","to":"n + 3"},"compact":true}
-```
-
-With `op` set to `apply`, YNS tests the change and accepts it into the session only if tests run and pass. The five-request demo used **495 tokens** including the initial source, a failed preview and the final state check.
-
-In a seven-request session, patches and compact replies reduced JSON traffic from **1,002 to 587 tokens** on this example and **67,005 to 15,592 tokens** with 1,000 extra functions. Both runs included the initial source. These counts use `o200k_base` and cover only the tool messages. [Reproduce the comparison](BENCHMARKS.md#agent-token-usage) · [Use patches](AGENTS.md#compact-edits)
-
-## Try a change before committing it
-
-After [setup](#try-it-on-windows-x64), run this from PowerShell. It loads [live.yns](examples/live.yns), finds the tests that depend on `delta` and tries replacing `n + 1` with `n + 0`.
-
-```powershell
-$file = 'examples/live.yns'
-$edit = (Get-Content $file -Raw).Replace('n + 1', 'n + 0')
-@(
-    @{op='test'; file=$file}
-    @{op='context'; name='delta'}
-    @{op='preview'; file=$file; source=$edit}
-    @{op='tick'}
-) | ForEach-Object { $_ | ConvertTo-Json -Compress } | .\yns.cmd serve
-```
-
-The agent sees that `step` calls `delta` and that the test `step increases` depends on it. The preview fails at seed **0**, skips the unrelated square test and leaves the file untouched. The final `tick` returns **1** using the original function. [View the four replies](docs/preview.json) with paths shortened and timings removed.
-
-**Give your coding agent this prompt**
-
-> Read AGENTS.md and inspect examples/live.yns. Use one YNS session to test the original, inspect delta and preview a change to n + 3. Report the affected tests and revision. Leave the source unchanged.
-
-## What an agent can verify
-
-The [eight-step transcript](bench/agent-proof.json) records requests and responses for [this program](examples/live.yns). The [replay script](bench/proof.ps1) checks the results and fails if the expected behavior changes.
-
-| Agent task | Observed result | Why it helps |
-|---|---|---|
-| Change `delta` from `n + 1` to `n + 3` | Reused five of six declarations. Ran one of two tests. | The agent can see which code it affected, including indirect callers. |
-| Introduce `delat` | Received a source location, expected token and replacement `delta`. | The client verified the old text, applied the edit and checked the result without parsing an error string. |
-| Keep running after a failed edit | The next `tick` used the last valid revision and advanced state from 1 to 4. | A rejected change leaves a working version available. |
-| Debug a failing property | Reduced a failing seed from 101 to 9 and replayed it. | The agent can reproduce the failure with a small input. |
-
-These are scripted checks of compiler behavior. Model accuracy, token savings and time to complete real tasks remain unmeasured.
-
-## Try it on Windows x64
-
-From the repository root in PowerShell 7, run the following commands. Setup downloads the pinned Microsoft C++ tools and Windows SDK into `.tools`. Bootstrap uses those tools to build the compiler and agent engine.
+From this checkout on Windows x64, run PowerShell 7 in a trusted working directory. Setup downloads the pinned Microsoft C++ tools and Windows SDK into `.tools` and builds YNS.
 
 ```powershell
 .\install.ps1
-.\yns.cmd check examples/live.yns --json
 .\yns.cmd test examples/live.yns --changed --json
 .\yns.cmd run examples/live.yns
 ```
 
-The program prints `42`. Its functions and tests share a source file.
+Both tests pass and the program prints `42`. Functions and tests live in [the same file](examples/live.yns).
 
 ```yns
 fn delta(n: u64) -> u64 { n + 1 }
@@ -103,35 +40,93 @@ test "step increases" (seed: u64) { assert step(seed) > seed }
 test "square" { assert square(6) == 36 }
 ```
 
-Send two JSON lines to the same session, then reproduce the complete experiment.
+**Or give your coding agent this prompt**
+
+> Read AGENTS.md and skills/yns/SKILL.md. In one YNS session, load examples/live.yns, inspect the callers of delta and preview changing n + 1 to n + 0. Show me the smallest failing input. Then apply n + 3 in memory and report which tests ran. Leave the file unchanged.
+
+## Watch an agent fix a broken edit
+
+Paste this block into PowerShell after setup. Each line sends one request to the same YNS process.
 
 ```powershell
-@('{"op":"check","file":"examples/live.yns"}','{"op":"tick"}') | .\yns.cmd serve
-.\bench\proof.ps1 -Output "$PWD\build\agent-proof.json"
+@(
+    '{"op":"test","file":"examples/live.yns","compact":true}'
+    '{"op":"preview","revision":1,"patch":{"from":"n + 1","to":"n + 0"},"compact":true}'
+    '{"op":"apply","revision":1,"patch":{"from":"n + 1","to":"n + 3"},"compact":true}'
+    '{"op":"tick","compact":true}'
+) | .\yns.cmd serve
 ```
 
-## How fast is it?
+| Request | What the agent learns |
+|---|---|
+| `test` | Two tests pass. The session starts at revision 1. |
+| `preview` | `step increases` fails at seed **0**. The unrelated `square` test is skipped. Revision 1 remains usable. |
+| `apply` | The fix passes. YNS reuses five of six declarations and accepts revision 2 in memory. |
+| `tick` | The updated function advances state from 0 to **3**. The source file stays untouched. |
 
-The Windows ledger rebuilt in **1.17 s** with an unchanged binary versus **16.55 s** with recompilation forced. On a separate small budget CLI, the YNS agent checked an edit in **51.62 ms** versus **224.01 ms** for Blood 0.0.28. Both checks started fresh processes. Scope and validation differ. [Methods, versions and samples](BENCHMARKS.md#yns-30-preview)
+For a larger change, [search within a byte budget, rename across files, merge proposals or restore a checkpoint](docs/3.1.md). The [agent protocol](AGENTS.md) describes revision checks and failure replay.
 
-### Earlier 2.0 preview measurements
+## How fast is feedback?
 
-![Fresh checks took 51.34 ms for YNS, 119.75 ms for MSVC and 112.13 ms for Node.](docs/checks.svg)
+![Fresh checks of 25,000 functions took 1,182 ms with YNS 3.1 and 3,853 ms with Blood. In an earlier 1,002-function benchmark YNS 2.0 took 51 ms, Node.js 112 ms and MSVC 120 ms.](docs/feedback.svg)
 
-A running YNS session checked the same edit in **19.93 ms**. It rechecked one function and reused 1,001. The chart above starts a new process for each check. [Inspect all samples](bench/comparison.json).
+On **25,000 generated functions**, the YNS 3.1 scalar checker returned in **69% less time** than Blood 0.0.28's offline package check. The function bodies matched. Entry points, package work and validation differed. The second group is a separate YNS 2.0 experiment with MSVC and Node's JavaScript syntax checker.
 
-![YNS had the lowest median for vectors, recursion and primes. C++ had the lowest for text.](docs/runtime.svg)
+These comparisons include process startup. They measure how long a tool takes to respond. They cannot establish which language lets an AI model finish an app faster or with fewer mistakes.
 
+[25,000-function samples](bench/large-check.json) · [Earlier C++ and JavaScript samples](bench/comparison.json) · [Methods and versions](BENCHMARKS.md)
 
-- **Checking a file from a fresh process** took 51.34 ms for 1,002 functions, 57% less time than MSVC C++ and 54% less than Node's JavaScript syntax check. Each tool checks different language rules.
-- **Filling and summing 8 million values** took 54.77 ms with native YNS, 59.95 ms with C++, 124.78 ms with C# on .NET Framework and 141.34 ms with Node.js. C++ finished the text workload sooner than YNS.
+### Keep the session open
 
-These are medians of 12 runs on one Windows machine. Startup is included. [All workloads, tool versions, limitations and reproduction steps](BENCHMARKS.md).
+![Median time for one saved edit and the affected test fell from 765 ms in YNS 3.0 to 50 ms in YNS 3.1.](docs/scale.svg)
 
-## What ships in this preview
+The first run took **811 ms** in YNS 3.1. Each later edit changed one constant in a project with independent modules. The harness checked program output after every edit. Changes to a shared API may invalidate much more code. [Reproduce the experiment](bench/scale.cjs) · [3.1 samples](bench/scale.json) · [3.0 samples](bench/scale-30.json)
 
-The [compiler frontend](bootstrap/seed.yns) is written in YNS. The full native build uses C++ and MSVC. It supports features such as records, collections, channels, JSON and HTTP. The separate [agent engine](agent/) supports a smaller set of programs. Its experimental `direct` command emits a Windows x64 executable without invoking a C++ compiler after bootstrap. Live updates currently preserve one unsigned integer in the session interpreter.
+## How many tokens does an edit use?
 
-The native Windows workflow needs neither Node.js nor Clang. Optional WASI builds use Clang. The token and comparison scripts use Node.js. Linux and macOS support is experimental and unverified. Treat programs and tests as trusted code.
+![In seven exchanges compact YNS cut traffic from 1,002 to 587 tokens for a small file and from 67,005 to 15,592 tokens with 1,000 extra functions.](docs/messages.svg)
 
-[Language guide](GUIDE.md) · [Agent integration](AGENTS.md) · [Examples](examples/) · [Third-party notices](THIRD_PARTY.md)
+Both clients sent the initial source, inspected a function, tried a failing change, loaded a passing change and checked the resulting state. One resent the full file for each edit. The other sent patches and requested compact replies. In the larger example, the initial file alone accounts for most of the remaining traffic.
+
+The **495-token** example in the banner uses five requests on the small file. It combines a successful preview, reload and test into one `apply`. These are YNS tool-message counts with `o200k_base`. They exclude model reasoning, prompts and chat history. No competing language was measured for token use.
+
+[Raw counts for two tokenizers](bench/tokens.json) · [Token harness](bench/tokens.cjs) · [Replay the agent checks](bench/proof.ps1)
+
+## Build a real app
+
+After setup, create a SQLite expense tracker, run its tests and launch it from its own data directory.
+
+```powershell
+.\yns.cmd init ledger expenses
+$report = .\yns.cmd verify ledger/main.yns --json | ConvertFrom-Json
+if (!$report.ok) { throw ($report | ConvertTo-Json -Depth 6) }
+Push-Location ledger
+try { & $report.path } finally { Pop-Location }
+```
+
+| Example | What to explore |
+|---|---|
+| [Expense tracker](examples/expenses.yns) | SQLite, a category chart, CSV export, a CLI and a loopback HTTP service |
+| [Contacts](examples/contacts.yns) | A configurable Windows form that saves and searches records |
+| [Gateway](examples/gateway.yns) | HTTP dispatch with a [separately tested router](examples/routes.yns) |
+| [Contracts](examples/contracts.yns) | Range types, generated JSON and declared capabilities |
+| [Schedules](examples/schedules.yns) | Finding the shortest sequence of actions that breaks an invariant |
+
+Reusing runtime headers cut median full check time from **7.51 s to 1.80 s** for the HTTP service and **9.67 s to 1.72 s** for the ledger. Each check included test bodies. [App walkthrough](docs/apps.md) · [Paired measurements](bench/apps.json)
+
+<details>
+<summary>Earlier native runtime comparisons with C++, C# and JavaScript</summary>
+
+![YNS 2.0 had the lowest median for vectors, recursion and primes. C++ led on text.](docs/runtime.svg)
+
+The [2.0 measurements](BENCHMARKS.md#earlier-yns-20-preview-measurements) include startup and use 12 runs per workload on one Windows machine. These are program execution times, separate from agent feedback.
+
+</details>
+
+## Platform and toolchain
+
+The [compiler frontend](bootstrap/seed.yns) is written in YNS. Full native builds use C++ and MSVC. The [agent engine](agent/) also has an experimental `direct` command that emits Windows x64 executables without a C++ compiler after bootstrap. Live updates currently preserve one unsigned integer.
+
+Windows native development requires neither Node.js nor Clang. Optional WASI builds use Clang. Some benchmark scripts use Node.js. Linux and macOS support is experimental and unverified. Run trusted programs and tests only.
+
+[MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md) · [Examples](examples/) · [Agent integration](AGENTS.md)

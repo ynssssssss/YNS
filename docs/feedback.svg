@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="489" viewBox="0 0 1120 489" role="img">
+<title>How long until the check returns?</title>
+<rect width="1120" height="489" rx="20" fill="#0c1422"/>
+<g font-family="Arial, sans-serif">
+<text x="40" y="53" fill="#f3f8ff" font-size="32" font-weight="700" text-anchor="start">How long until the check returns?</text>
+<text x="40" y="87" fill="#b5c6da" font-size="20" font-weight="400" text-anchor="start">Fresh processes on Windows x64   /   Median time   /   Each group has its own scale</text>
+<text x="40" y="146" fill="#f3f8ff" font-size="24" font-weight="700" text-anchor="start">25,000 generated functions</text>
+<text x="1080" y="146" fill="#b5c6da" font-size="20" font-weight="400" text-anchor="end">7 runs per tool</text>
+<text x="40" y="194" fill="#66f4be" font-size="21" font-weight="400" text-anchor="start">YNS 3.1 agent</text>
+<rect x="272" y="174" width="640" height="24" rx="5" fill="#223249"/>
+<rect x="272" y="174" width="196.40" height="24" rx="5" fill="#66f4be"/>
+<text x="1080" y="194" fill="#66f4be" font-size="22" font-weight="700" text-anchor="end">1,182.41 ms</text>
+<text x="40" y="242" fill="#f3f8ff" font-size="21" font-weight="400" text-anchor="start">Blood 0.0.28</text>
+<rect x="272" y="222" width="640" height="24" rx="5" fill="#223249"/>
+<rect x="272" y="222" width="640.00" height="24" rx="5" fill="#92aacc"/>
+<text x="1080" y="242" fill="#f3f8ff" font-size="22" font-weight="700" text-anchor="end">3,852.99 ms</text>
+<text x="40" y="306" fill="#f3f8ff" font-size="24" font-weight="700" text-anchor="start">1,002 functions · earlier benchmark</text>
+<text x="1080" y="306" fill="#b5c6da" font-size="20" font-weight="400" text-anchor="end">12 runs per tool</text>
+<text x="40" y="354" fill="#66f4be" font-size="21" font-weight="400" text-anchor="start">YNS 2.0 agent</text>
+<rect x="272" y="334" width="640" height="24" rx="5" fill="#223249"/>
+<rect x="272" y="334" width="274.38" height="24" rx="5" fill="#66f4be"/>
+<text x="1080" y="354" fill="#66f4be" font-size="22" font-weight="700" text-anchor="end">51.34 ms</text>
+<text x="40" y="402" fill="#f3f8ff" font-size="21" font-weight="400" text-anchor="start">JavaScript · Node.js</text>
+<rect x="272" y="382" width="640" height="24" rx="5" fill="#223249"/>
+<rect x="272" y="382" width="599.27" height="24" rx="5" fill="#92aacc"/>
+<text x="1080" y="402" fill="#f3f8ff" font-size="22" font-weight="700" text-anchor="end">112.13 ms</text>
+<text x="40" y="450" fill="#f3f8ff" font-size="21" font-weight="400" text-anchor="start">C++ · MSVC</text>
+<rect x="272" y="430" width="640" height="24" rx="5" fill="#223249"/>
+<rect x="272" y="430" width="640.00" height="24" rx="5" fill="#92aacc"/>
+<text x="1080" y="450" fill="#f3f8ff" font-size="22" font-weight="700" text-anchor="end">119.75 ms</text>
+</g>
+</svg>
