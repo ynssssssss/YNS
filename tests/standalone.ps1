@@ -15,7 +15,7 @@ try {
     $env:YNS_CC=$null
     $env:Path="$env:SystemRoot\System32;$env:SystemRoot\System32\WindowsPowerShell\v1.0;$env:SystemRoot"
     if (Get-Command node.exe,clang.exe,clang++.exe,lld-link.exe -ErrorAction SilentlyContinue) { throw 'Unexpected compiler on PATH' }
-    & .\yns.cmd bootstrap
+    & .\install.ps1
     if ($LASTEXITCODE) { throw 'Bootstrap failed' }
     $program = & .\yns.cmd run examples/agent.yns
     if ($LASTEXITCODE -or ($program -join '|') -ne 'Selected job 2|55|7.0') { throw "Unexpected agent output $program" }

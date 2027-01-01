@@ -64,6 +64,8 @@ template<class T> static std::vector<T> filled_vec(u64 n,const T& value) {
     if(n>std::vector<T>().max_size()) panic("invalid_size");
     return std::vector<T>(n,value);
 }
+// Iteration owns its storage, including when the loop mutates the source.
+template<class T> static T snapshot(T value){return value;}
 template<class V> static decltype(auto) element(V&& v,u64 i) {
     if(i>=v.size()) panic("index_out_of_bounds");
     return v[i];
@@ -79,6 +81,8 @@ template<class T> static T divisor(T a,T b,bool rem) {
 struct MemoryFiles {
     std::mutex guard;
     std::map<str,str> entries;
+    std::map<std::pair<str,str>,str> http;
+    u64 clock_ms=0;
 };
 static thread_local std::shared_ptr<MemoryFiles> active_files;
 struct ProvideMemoryFiles {

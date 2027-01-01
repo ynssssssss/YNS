@@ -190,6 +190,8 @@ fn number(token: str) -> str {
 }
 
 fn module_for(name: str) -> str {
+    if name == "desktop_form" { return "desktop" }
+    if name == "mock_http" { return "http" }
     if name == "http_serve_once" { return "server" }
     if name == "http_get" || name == "http_post" { return "http" }
     if name == "read_bytes" || name == "args" || name == "env" || name == "now_ms" || name == "sleep_ms" || name == "log" || name == "read_file" || name == "write_file" || name == "exists" || name == "date_utc" || name == "parse_int" { return "host" }
@@ -566,8 +568,10 @@ fn block(w: [str], start: u64, tail: bool) -> Fragment {
             let variable = ident(indexName)
             assert w[i+2] == "in"
             let first = expression(w,i+3)
+            let simple = first.next == i + 4
             i = first.next
             let header = "const auto& " + variable + ":" + first.text
+            if !simple { header = "const auto& " + variable + ":snapshot(" + first.text + ")" }
             if w[i] == ".." {
                 let end = expression(w,i+1)
                 let batch = bulk_append(w,end.next,indexName,first.text,end.text)
@@ -721,7 +725,7 @@ fn check_values(w: [str], start: u64, end: u64) {
             while depth > 0 && j < end {
                 if w[j] == "{" { depth = depth + 1 }
                 if w[j] == "}" { depth = depth - 1 }
-                if w[j] == owner && (w[j+1] == "=" || (w[j+1] == "." && (w[j+2] == "push" || w[j+2] == "sort"))) {
+                if w[j] == owner && (w[j+1] == "=" || (w[j+1] == "." && (w[j+2] == "push" || w[j+2] == "sort" || w[j+2] == "remove"))) {
                     log("mutation during iteration: " + owner)
                     assert false
                 }

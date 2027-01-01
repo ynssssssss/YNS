@@ -5,7 +5,7 @@ $cli="$root\ynsc.ps1"
 $compiler="$root\build\ynsc\ynsc.exe"
 $utf8=[Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding=$utf8
-$version='2.0.0-preview.1'
+$version='3.0.0-preview.1'
 $positional=@()
 $programArgs=@()
 $json=$false
@@ -102,19 +102,35 @@ function Start-YnsTests([string]$exe) {
     }
     if (!$results.Count -and ($filter -or $null -ne $seed)) { throw 'No matching tests' }
     $report=[ordered]@{ok=($failed -eq 0);passed=$passed;failed=$failed;skipped=($names.Count-$results.Count);results=$results}
+    if ($action -eq 'verify') {
+        if (!$results.Count) { throw 'Verify requires at least one test' }
+        $report.results=@($results | Where-Object { !$_.ok })
+        if (!$failed) {
+            $report.path=& $cli native $file
+            Send-YnsResult $report "$passed passed. Built $($report.path)"
+            return
+        }
+    }
     Send-YnsResult $report "$passed passed, $failed failed, $($report.skipped) skipped"
     if ($failed) { exit 1 }
 }
 try {
     $cwd=$PWD.Path
     if (!$action -or $action -eq '--help') {
-        Send-YnsResult @{ok=$true} 'yns serve|direct|init|new|bootstrap|check|test|run|native|build|cpp|outline|guide|packages|add|lock|remove [file] [--json] [--changed] [--filter=TEXT] [--seed=N] [-- arguments]'
+        Send-YnsResult @{ok=$true} 'yns serve|direct|init [DIR] [expenses|service|budget]|new|bootstrap|wasm|skill|check|test|verify|run|native|build|cpp|outline|guide|packages|add|lock|remove [file] [--json] [--changed] [--filter=TEXT] [--seed=N] [-- arguments]'
         return
     }
     if ($action -eq '--version') { Send-YnsResult @{ok=$true;version=$version;edition=1} "YNS $version"; return }
+    if ($action -eq 'skill') { Send-YnsResult @{ok=$true;message=[IO.File]::ReadAllText("$root\skills\yns\SKILL.md")} ([IO.File]::ReadAllText("$root\skills\yns\SKILL.md")); return }
     if ($action -eq 'guide') { $text=[IO.File]::ReadAllText("$root\GUIDE.md"); Send-YnsResult @{ok=$true;message=$text} $text; return }
     if ($action -eq 'init' -or $action -eq 'new') {
+        $template='hello'
         if ($action -eq 'init') {
+            if ($positional.Count -gt 3) { throw 'Expected init DIR [expenses|service|budget]' }
+            if ($positional.Count -eq 3) {
+                $template=$positional[2]
+                if ($template -notin 'hello','expenses','budget','service') { throw 'Unknown template' }
+            }
             $dir=$cwd
             if ($file) { $dir=Resolve-YnsFile $cwd $file }
             [void][IO.Directory]::CreateDirectory($dir)
@@ -127,7 +143,7 @@ try {
         }
         if (!$file -or !$file.EndsWith('.yns')) { throw 'Specify a .yns filename' }
         $path=Resolve-YnsFile $cwd $file
-        [IO.File]::Copy("$root\examples\hello.yns",$path,$false)
+        [IO.File]::Copy("$root\examples\$template.yns",$path,$false)
         Send-YnsResult @{ok=$true;entry=$path;path=$path} $path
         return
     }
@@ -183,7 +199,7 @@ try {
         Send-YnsResult @{ok=$true;symbols=$symbols} ($symbols -join [Environment]::NewLine)
         return
     }
-    if ($action -eq 'test') { $exe=& $cli testbuild $file; Start-YnsTests $exe; return }
+    if ($action -in 'test','verify') { $exe=& $cli testbuild $file; Start-YnsTests $exe; return }
     if ($action -eq 'run' -and !$json) { & $cli run $file @programArgs; return }
     if ($action -eq 'run') {
         $exe=& $cli native $file
@@ -193,6 +209,7 @@ try {
         Send-YnsResult @{ok=$true;stdout=$text} $text
         return
     }
+    if ($action -eq 'wasm') { $out=& $cli build $file; Send-YnsResult @{ok=$true;path=$out} $out; return }
     if ($action -eq 'build') { $action='native' }
     if ($action -notin 'native','check','cpp') { throw 'Unsupported command. Run yns --help.' }
     $result=& $cli $action $file

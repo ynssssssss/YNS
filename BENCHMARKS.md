@@ -1,4 +1,28 @@
-# YNS 2.0 preview measurements
+# YNS benchmarks
+
+## YNS 3.0 preview
+
+The measurements below cover one Windows x64 machine. The scripts measure tool operations. They do not establish how quickly an AI model completes an application.
+
+| Operation | YNS | Comparison | Samples |
+|---|---:|---:|---|
+| Check a changing budget CLI in a fresh process | 51.62 ms | Blood 0.0.28 took 224.01 ms | [11 per tool](bench/budget-results.json) |
+| Rebuild an unchanged native ledger | 1,166.19 ms | Forced YNS recompilation took 16,546.16 ms | [3 per mode](bench/rebuild-results.json) |
+
+[Budget check](bench/budget.cjs) changes the spending limit each round and uses identical arithmetic in both programs. Each tool starts a fresh process with its normal on-disk caches available. The script alternates order, discards three warmups and times successful checks including startup but excluding writes. YNS calls the scalar agent directly and includes two inline tests. Blood runs `check --offline` on a package with its own I/O and error handling. The tools validate different language features. No app generation, execution or test execution is timed. A separate manual run of the last edit (limit 10,013) returned identical output in both compiled programs for 1,500, 10,013 and 30,000 cents.
+
+[Ledger rebuild](bench/rebuild.ps1) creates two copies of the same template and checks the executable output and file timestamp. After an initial build, it runs the cached build first in each pair and then forces compilation on the other copy. Translation, hashing and PowerShell startup count. The sample is small. Editing generated C++ requires a new native compilation.
+
+```powershell
+node bench/budget.cjs C:\path\to\blood.exe
+.\bench\rebuild.ps1
+```
+
+### Five-request edit session
+
+The [token harness](bench/tokens.cjs) also replaces the successful preview, reload and subsequent test with a single `apply`. The first failing preview is unchanged. The harness checks the revision, affected test, rejected seed and final state. On the small program, `o200k_base` counts 200 request and 295 response tokens, **495 total** versus 587 with seven compact requests and 1,002 with complete source. The corresponding `cl100k_base` totals are 488, 579 and 986. With 1,000 extra functions, `o200k_base` counts 15,499 versus 15,592 compact. The initial source dominates that workload. [Full counts](bench/tokens.json)
+
+## Earlier YNS 2.0 preview measurements
 
 [Raw samples and environment](bench/comparison.json) · [Harness](bench/compare.ps1) · [Comparison implementations](bench/other/)
 

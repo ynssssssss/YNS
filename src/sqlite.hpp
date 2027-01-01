@@ -1,4 +1,5 @@
 #ifdef _WIN32
+#include <winsock2.h>
 #include <windows.h>
 #include <winsqlite/winsqlite3.h>
 #pragma comment(lib,"winsqlite3.lib")

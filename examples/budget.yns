@@ -1,0 +1,12 @@
+fn available(spent: u64) -> u64 {
+    let limit = 10000
+    if spent < limit { limit - spent } else { 0 }
+}
+
+fn main() {
+    let spent = parse_u64(read_all(128).trim())
+    print(available(spent))
+}
+
+test "within budget" { assert available(1500) > 0 }
+test "over budget" { assert available(30000) == 0 }

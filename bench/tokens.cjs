@@ -10,7 +10,7 @@ const line = obj => JSON.stringify(obj)+'\n'
 const report = []
 for (const extra of [0,1000]) {
     const source = original+Array.from({length:extra},(_,i)=>'fn extra'+i+'(n:u64)->u64{n+'+i+'}\n').join('')
-    const run = compact => {
+    const run = (compact,apply=false) => {
         const mode = compact ? {compact:true} : {}
         const change = (op,to) => ({op,revision:1,...mode,...(compact ?
             {patch:{from:'n + 1',to}} : {file,source:source.replace('n + 1',to)})})
@@ -18,24 +18,27 @@ for (const extra of [0,1000]) {
             {op:'test',file,source,...mode},
             {op:'context',name:'delta',...mode},
             change('preview','n + 0'),
-            change('preview','n + 3'),
-            change('reload','n + 3'),
-            {op:'test',changed:true,...mode},
+            ...(apply ? [change('apply','n + 3')] : [
+                change('preview','n + 3'),
+                change('reload','n + 3'),
+                {op:'test',changed:true,...mode}
+            ]),
             {op:'tick',...mode}
         ]
         const proc = spawnSync('build/ynsc/agent.exe',['serve'],{
             input:requests.map(line).join(''),encoding:'utf8',timeout:30000,maxBuffer:8000000})
         assert.equal(proc.status,0,proc.stderr)
         const replies = proc.stdout.trim().split('\n').map(s=>JSON.parse(s))
-        assert.deepEqual(replies.map(r=>r.ok),[true,true,false,true,true,true,true])
-        assert.deepEqual(replies.map(r=>r.revision),[1,1,1,1,2,2,2])
+        assert.deepEqual(replies.map(r=>r.ok),apply?[true,true,false,true,true]:[true,true,false,true,true,true,true])
+        assert.deepEqual(replies.map(r=>r.revision),apply?[1,1,1,2,2]:[1,1,1,1,2,2,2])
         assert.equal(replies[0].passed,2)
         assert.equal(replies[1].symbol.callers[0],'step')
         assert.equal(replies[2].results[0].seed,0)
         assert.equal(replies[3].passed,1)
-        assert.equal(replies[4].reused,5+extra)
-        assert.equal(replies[5].skipped,1)
-        assert.equal(replies[6].state,3)
+        if(apply)assert.equal(replies[3].applied,true)
+        assert.equal(replies[apply?3:4].reused,5+extra)
+        assert.equal(replies[apply?3:5].skipped,1)
+        assert.equal(replies.at(-1).state,3)
         for (const r of replies) {
             if ('elapsed_us' in r) r.elapsed_us = 0
             if (r.symbol) r.symbol.file=file
@@ -43,7 +46,7 @@ for (const extra of [0,1000]) {
         }
         return {requests,replies}
     }
-    const full=run(false), compact=run(true)
+    const full=run(false), compact=run(true), applied=run(true,true)
     for (const [encoding,codec] of encodings) {
         const count = items => items.reduce((sum,obj)=>sum+codec.encode(line(obj)).length,0)
         const totals = ({requests,replies}) => {
@@ -51,7 +54,7 @@ for (const extra of [0,1000]) {
             return {sent,received,total:sent+received}
         }
         const baseline=totals(full), optimized=totals(compact)
-        report.push({extra,encoding,baseline,optimized,savedPercent:+(100*(1-optimized.total/baseline.total)).toFixed(1)})
+        report.push({extra,encoding,baseline,optimized,applied:totals(applied),savedPercent:+(100*(1-optimized.total/baseline.total)).toFixed(1)})
     }
 }
 console.log(JSON.stringify(report,null,2))

@@ -155,13 +155,18 @@ struct Session {
     }
     J request(const J& q){
         auto op=q.value("op","check");
-        static const set<string> valid={"check","reload","run","tick","test","impact","context","preview","reset"};
+        static const set<string> valid={"check","reload","run","tick","test","impact","context","preview","apply","reset"};
         if(!valid.count(op))throw runtime_error("Unknown operation "+op);
-        if(op=="reset"){*this=Session{};return {{"ok",true}};}
         if(q.contains("revision")&&q.at("revision")!=revision)throw runtime_error("Stale revision");
+        if(op=="reset"){
+            auto next=revision+1;
+            *this=Session{};
+            revision=next;
+            return {{"ok",true},{"revision",revision}};
+        }
         if(q.contains("patch")){
-            if(op!="preview"&&op!="reload")throw runtime_error("Patch requires preview or reload");
-            if(!revision||!q.contains("revision")||q.contains("source")||q.contains("overlays")||q.contains("file"))
+            if(op!="preview"&&op!="reload"&&op!="apply")throw runtime_error("Patch requires preview, apply or reload");
+            if(root.empty()||!q.contains("revision")||q.contains("source")||q.contains("overlays")||q.contains("file"))
                 throw runtime_error("Patch requires a loaded revision and no source overrides");
             const auto& patch=q.at("patch");
             auto path=fs::absolute(fs::u8path(patch.value("file",root))).lexically_normal().u8string();
@@ -180,12 +185,49 @@ struct Session {
             expanded["overlays"][path]=move(text);
             return request(expanded);
         }
-        if(op=="preview"){
+        if(op=="apply"||op=="preview"){
+            const bool apply=op=="apply";
+            if(apply&&(root.empty()||!q.contains("revision")||q.contains("seed")||q.contains("filter")))
+                throw runtime_error("Apply requires an unfiltered current revision");
             if(!q.contains("file"))throw runtime_error("Preview requires an entry file");
             // Keep edits, test results and invalidations private to this request.
             Session candidate=*this;
-            J report=candidate.update(q);
-            J options={{"changed",true}};
+            J report;
+            try { report=candidate.update(q); }
+            catch(const Issue& issue){
+                if(!q.value("repair",false)||!issue.data.contains("edit"))throw;
+                // Repair one unambiguous spelling error in supplied text only.
+                auto path=issue.data.at("file").get<string>();
+                auto fix=issue.data.at("edit");
+                J retry=q;
+                J* input=nullptr;
+                if(retry.contains("source")&&fs::absolute(fs::u8path(q.at("file").get<string>())).lexically_normal().u8string()==path)
+                    input=&retry.at("source");
+                if(retry.contains("overlays"))for(auto& [key,text]:retry.at("overlays").items())
+                    if(fs::absolute(fs::u8path(key)).lexically_normal().u8string()==path)input=&text;
+                if(!input)throw;
+                auto& text=input->get_ref<string&>();
+                size_t pos=0;
+                for(int n=1;n<fix.at("line").get<int>();++n){
+                    pos=text.find('\n',pos);
+                    if(pos==string::npos)throw;
+                    ++pos;
+                }
+                pos+=fix.at("column").get<size_t>()-1;
+                auto expected=fix.at("expected").get<string>();
+                if(pos>text.size()||text.compare(pos,expected.size(),expected)!=0)throw;
+                text.replace(pos,expected.size(),fix.at("replacement").get<string>());
+                report=candidate.update(retry);
+                fix["file"]=path;
+                report["repair"]=fix;
+            }
+            if(apply){
+                if(candidate.root!=root)throw runtime_error("Apply cannot switch projects");
+                if(passed.empty())throw runtime_error("Run baseline tests before apply");
+                for(auto& [key,f]:live)if(f.test&&(!candidate.live.count(key)||candidate.live.at(key).source!=f.source))
+                    throw runtime_error("Apply cannot remove or rewrite baseline tests");
+            }
+            J options={{"changed",!report.contains("repair")}};
             if(q.contains("seed")){
                 options["seed"]=q.at("seed");
                 options["filter"]=q.at("filter");
@@ -197,13 +239,20 @@ struct Session {
                 replay["op"]="preview";
                 replay["revision"]=revision;
             }
+            if(apply){
+                report["applied"]=false;
+                if(report.at("ok")==true){
+                    if(report.at("passed")==0)throw runtime_error("No affected tests passed");
+                    *this=move(candidate);
+                    report["applied"]=true;
+                }
+            }else report["preview"]=true;
             report["revision"]=revision;
-            report["preview"]=true;
             return report;
         }
         J result={{"ok",true},{"revision",revision}};
         if(q.contains("file"))result=update(q);
-        else if(!revision||q.contains("source")||q.contains("overlays")||op=="check"||op=="reload")throw runtime_error("Provide an entry file");
+        else if(root.empty()||q.contains("source")||q.contains("overlays")||op=="check"||op=="reload")throw runtime_error("Provide an entry file");
         if(op=="check"||op=="reload")return result;
         if(op=="test"){result.update(tests(q));return result;}
         if(op=="context"){

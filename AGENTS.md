@@ -2,6 +2,10 @@
 
 Run `.\yns.cmd bootstrap` after setup or compiler changes. Work from the repository root. Use trusted source only. Native tests execute code and the session is not a security sandbox.
 
+## Full applications
+
+Use `.\yns.cmd skill` for the [agent skill](skills/yns/SKILL.md). Create a project with `init DIR expenses`, `init DIR service` or `init DIR budget`. For saved native apps, `verify FILE --json` runs isolated tests and builds the executable if at least one test runs and all pass. Inspect `ok`, `passed`, `failed`, failing `results` and the success `path`. Use `test` for all records. The live session supports only the scalar subset.
+
 ## Compact edits
 
 Use one `serve` process. Load the file once, then use the revision returned by the server. The following assumes a new session.
@@ -13,6 +17,8 @@ Use one `serve` process. Load the file once, then use the revision returned by t
 {"op":"test","changed":true,"compact":true}
 ```
 
+- To test and accept a patch in one request, replace the last three lines with `{"op":"apply","revision":1,"patch":{"from":"n + 1","to":"n + 3"},"compact":true}`. Check `applied` and `revision`. Run baseline tests first. Apply requires at least one previously passing test, rejects deleted or rewritten baseline tests and requires at least one passing run with no failures. This does not guarantee coverage of every edit. A failed assertion keeps the old session.
+- Add `"repair":true` to preview or apply to try one unambiguous suggested identifier correction in supplied source or overlays. Review the returned `repair` before saving. A repaired candidate reruns the full suite. On failure, retain the original request including the repair flag for replay. Reset advances the revision so earlier patch requests stay stale.
 - `patch.from` must match exactly once, including spaces. Expand the surrounding text if ambiguous. `patch.to` replaces that literal text. To change an import, include `file` inside `patch` relative to the process working directory. Omit top-level `file`, `source` and `overlays`.
 - A patch targets the last successfully loaded in-memory sources, including unsaved imports. Already loaded files keep their cached text even if disk changes. New imports can read from disk. Reload from disk explicitly to refresh. Preview discards the candidate. Reload changes only the session. Save separately after checking disk for conflicts.
 - For a failed property, merge the replay fields into the original preview request and retain its patch. A stale revision requires inspecting the new baseline.

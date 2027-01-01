@@ -1,4 +1,6 @@
+#ifdef _WIN32
 #include "win64.hpp"
+#endif
 #include "session.hpp"
 using namespace yns;
 // Only record successful complete suites. Match exact source tokens instead
@@ -60,7 +62,11 @@ int main(int argc,char** argv){
                 result=changedTests(session,fs::u8path(argv[2]),argv[0]);
             }else if(!server&&string(argv[1])=="direct"){
                 session.update(request);
+#ifdef _WIN32
                 result=direct(session.live,fs::u8path(argv[2]));
+#else
+                throw runtime_error("Direct backend requires Windows x64");
+#endif
             }else result=session.request(request);
         }catch(const Issue& e){
             if(fallback&&e.data.at("code")=="full_check_required")return 42;
@@ -84,10 +90,8 @@ int main(int argc,char** argv){
             }
             if(result.contains("results")){
                 auto& items=result.at("results");
-                for(auto it=items.begin();it!=items.end();){
-                    if(it->at("ok")==true)it=items.erase(it);
-                    else ++it;
-                }
+                auto end=remove_if(items.begin(),items.end(),[](const J& item){return item.at("ok")==true;});
+                items.erase(end,items.end());
                 if(items.empty())result.erase("results");
             }
         }

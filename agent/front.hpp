@@ -198,7 +198,7 @@ struct Checker:Reader {
     void patch(size_t k){f.code[k].n=f.code.size();}
     [[noreturn]] void unknown(const Token& t,bool call){
         int best=3;string replace;
-        auto suggest=[&](string name){int d=distanceTo(t.s,name);if(d<best){best=d;replace=name;}};
+        auto suggest=[&](string name){int d=distanceTo(t.s,name);if(d<best){best=d;replace=name;}else if(d==best){replace.clear();}};
         if(call){for(auto& pair:program)if(!pair.second.test)suggest(pair.first);}
         else for(auto& pair:vars)suggest(pair.first);
         fail(t,"unbound_name","Unknown "+string(call?"function ":"variable ")+t.s,replace.empty()?"Declare or import the name.":"Did you mean "+replace+"?",replace);

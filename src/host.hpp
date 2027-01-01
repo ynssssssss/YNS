@@ -35,13 +35,22 @@ static std::optional<str> lib_env(const str& key) {
     return {};
 }
 static u64 lib_now_ms(){
+    if(active_files){
+        std::lock_guard<std::mutex> lock(active_files->guard);
+        return active_files->clock_ms;
+    }
     using namespace std::chrono;
     return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
 }
-static void lib_sleep_ms(u64 ms){std::this_thread::sleep_for(std::chrono::milliseconds(ms));}
+static void lib_sleep_ms(u64 ms){
+    if(active_files){
+        std::lock_guard<std::mutex> lock(active_files->guard);
+        active_files->clock_ms+=ms;
+    } else std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+}
 static void lib_log(const str& msg){std::fprintf(stderr,"%s\n",msg.c_str());}
 static str lib_date_utc(){
-    std::time_t now=std::time(nullptr);
+    std::time_t now=active_files?std::time_t(lib_now_ms()/1000):std::time(nullptr);
     std::tm utc{};
 #ifdef _WIN32
     gmtime_s(&utc,&now);

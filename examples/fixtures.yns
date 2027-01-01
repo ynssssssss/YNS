@@ -1,0 +1,22 @@
+fn main() { print("Run the tests to exercise fixtures") }
+
+test "deterministic time and HTTP" {
+    provide MemFs {
+        assert now_ms() == 0
+        mock_http("GET","https://fixture.invalid/status","ready")
+        assert http_get("https://fixture.invalid/status").unwrap_or("") == "ready"
+        assert !http_post("https://fixture.invalid/status","x").is_ok()
+        sleep_ms(60000)
+        assert now_ms() == 60000
+        assert date_utc() == "1970-01-01T00:01:00Z"
+        provide MemFs { assert now_ms() == 0 }
+        assert now_ms() == 60000
+    }
+}
+
+test "iteration survives growing the source" {
+    let items = [1,2,3]
+    for value in (items) { items.push(value) }
+    assert items.len() == 6
+    assert items[5] == 3
+}

@@ -1,0 +1,69 @@
+// Local ledger. Values are whole cents to avoid rounding errors.
+fn valid_entry(label: str, cents: str) -> bool {
+    regex_match(label, "[A-Za-z][A-Za-z0-9 _-]{0,29}").unwrap_or(false) &&
+    regex_match(cents, "[1-9][0-9]{0,8}").unwrap_or(false)
+}
+
+fn ledger(command: str, label: str, cents: str) -> Result<str> {
+    if command == "add" && !valid_entry(label,cents) {
+        return Err("Use a category starting with a letter and a positive amount in cents (up to 9 digits).")
+    }
+    let db = "expenses.db"
+    let schema = sqlite_query(db,"CREATE TABLE IF NOT EXISTS expenses(category TEXT NOT NULL, cents INTEGER NOT NULL CHECK(cents>0))",[])?
+    if command == "add" {
+        let added = sqlite_query(db,"INSERT INTO expenses VALUES (?,?)",[label,cents])?
+    }
+    if command == "export" || command == "csv" {
+        let rows = sqlite_query(db,"SELECT category,cents FROM expenses ORDER BY rowid",[])?
+        let csv = "category,cents\r\n"
+        for row in rows { csv = csv + row[0] + "," + row[1] + "\r\n" }
+        if command == "csv" { return Ok(csv) }
+        let size = write_file("expenses.csv",csv)?
+        return Ok("Saved expenses.csv (" + str(size) + " bytes)")
+    }
+    let totals = sqlite_query(db,"SELECT category,sum(cents) AS total FROM expenses GROUP BY category ORDER BY total DESC,category",[])?
+    let sum = 0
+    let chart = ""
+    for item in totals {
+        let amount = parse_u64(item[1])
+        sum = sum + amount
+        let bars = amount * 24 / parse_u64(totals[0][1])
+        chart = chart + item[0] + "   " + item[1] + " ct   "
+        for i in 0..bars { chart = chart + "#" }
+        chart = chart + "\n"
+    }
+    Ok("Total in cents: " + str(sum) + "\n\n" + chart)
+}
+
+fn endpoint(method: str, path: str, body: str) -> Result<str> {
+    if method == "GET" && path == "/summary" { return ledger("list","","") }
+    if method == "GET" && path == "/expenses.csv" { return ledger("csv","","") }
+    Err("Expected GET /summary or GET /expenses.csv")
+}
+
+fn main() {
+    let command = args().get(0).unwrap_or("desktop")
+    if command == "desktop" {
+        let opened = desktop_form("Ledger  /  Expenses","Category","Cents",ledger)
+        print(match opened { Ok(n) => "Closed", Err(reason) => reason })
+    } else {
+        if command == "serve" {
+            let port = parse_u64(args().get(1).unwrap_or("8080"))
+            let count = parse_u64(args().get(2).unwrap_or("0"))
+            let served = http_serve(port,count,endpoint)
+            print(match served { Ok(n) => "Served $n", Err(reason) => reason })
+        } else {
+            let result = ledger(command,args().get(1).unwrap_or(""),args().get(2).unwrap_or(""))
+            print(match result { Ok(text) => text, Err(reason) => "Error: $reason" })
+        }
+    }
+}
+
+test "reject invalid entries before writing" {
+    assert valid_entry("Lunch","1250") == true
+    assert !ledger("add","=BAD","100").is_ok()
+    assert !ledger("add","Fuel","-1").is_ok()
+    assert !valid_entry("Fuel","0")
+    assert !valid_entry("Fuel","12.5")
+    assert !endpoint("POST","/summary","").is_ok()
+}

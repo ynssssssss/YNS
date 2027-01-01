@@ -1,6 +1,6 @@
 # Writing YNS
 
-YNS 2.0 preview uses language edition 1. Try `.\yns.cmd new app.yns` for one file or `.\yns.cmd init demo` for a project with `yns.json`. Run commands from the repository root, or use an absolute path to `yns.cmd` from your project.
+YNS 3.0 preview uses language edition 1. Try `.\yns.cmd new app.yns` for one file or `.\yns.cmd init demo` for a project with `yns.json`. Run commands from the repository root, or use an absolute path to `yns.cmd` from your project.
 
 ```yns
 fn total(values: [u64]) -> u64 {
@@ -14,6 +14,8 @@ test "sum" { assert total([3, 4, 5]) == 12 }
 ```
 
 Declare parameter types and the result after `->`. A final expression supplies the result. Use `let` for mutable locals and `//` for comments. An executable starts in `fn main()`. Import a local file with `use "value.yns"`.
+
+See the [app walkthrough](docs/apps.md) for templates, the desktop form API, deterministic fixtures and target support. Run `.\yns.cmd verify FILE --json` to test and build in one invocation.
 
 ## Explore the native language
 

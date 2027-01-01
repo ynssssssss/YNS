@@ -1,10 +1,31 @@
-![YNS 2.0 Preview — a language for coding agents. A running session checked a change in 19.93 ms.](docs/yns.svg)
+![YNS 3.0 Preview. The five-request demo used 495 tool-message tokens.](docs/yns.svg)
 
 [Quick start](#try-it-on-windows-x64) · [Agent protocol](AGENTS.md) · [Examples](examples/) · [Benchmarks](BENCHMARKS.md) · [MIT license](LICENSE)
 
-# YNS 2.0 Preview
+# YNS 3.0 Preview
 
 YNS gives coding agents a way to ask **what would break if I changed this function?** An agent can inspect callers, try an unsaved edit and run the tests that depend on it. The running program keeps its current state while the agent experiments.
+
+## Build a desktop app
+
+From a checkout on Windows x64, run this in PowerShell 7. The [installer](install.ps1) downloads the local Microsoft toolchain and builds YNS. Use a new project name and a trusted working directory.
+
+```powershell
+.\install.ps1
+.\yns.cmd init ledger expenses
+$report = .\yns.cmd verify ledger/main.yns --json | ConvertFrom-Json
+if (!$report.ok) { throw ($report | ConvertTo-Json -Depth 6) }
+Push-Location ledger
+try { & $report.path } finally { Pop-Location }
+```
+
+The [expense tracker](examples/expenses.yns) stores whole cents in SQLite, draws a category chart and exports CSV. It also runs as a CLI or read-only loopback service. [App walkthrough and target support](docs/apps.md) · [Coding agent skill](skills/yns/SKILL.md)
+
+Use the full Windows compiler for this app. The compact session below works on scalar programs such as [budget.yns](examples/budget.yns). Native desktop processes cannot hot-swap code in this preview.
+
+**Try this prompt with a coding agent**
+
+> Read skills/yns/SKILL.md. Create a new expenses project. Add a test for a category longer than 30 characters. Run verify and demonstrate CSV export in a temporary folder.
 
 ## Send the change once
 
@@ -13,6 +34,8 @@ With `examples/live.yns` loaded at revision 1, an agent can try a one-line edit 
 ```json
 {"op":"preview","revision":1,"patch":{"from":"n + 1","to":"n + 3"},"compact":true}
 ```
+
+With `op` set to `apply`, YNS tests the change and accepts it into the session only if tests run and pass. The five-request demo used **495 tokens** including the initial source, a failed preview and the final state check.
 
 In a seven-request session, patches and compact replies reduced JSON traffic from **1,002 to 587 tokens** on this example and **67,005 to 15,592 tokens** with 1,000 extra functions. Both runs included the initial source. These counts use `o200k_base` and cover only the tool messages. [Reproduce the comparison](BENCHMARKS.md#agent-token-usage) · [Use patches](AGENTS.md#compact-edits)
 
@@ -55,8 +78,7 @@ These are scripted checks of compiler behavior. Model accuracy, token savings an
 From the repository root in PowerShell 7, run the following commands. Setup downloads the pinned Microsoft C++ tools and Windows SDK into `.tools`. Bootstrap uses those tools to build the compiler and agent engine.
 
 ```powershell
-.\setup-native.ps1
-.\yns.cmd bootstrap
+.\install.ps1
 .\yns.cmd check examples/live.yns --json
 .\yns.cmd test examples/live.yns --changed --json
 .\yns.cmd run examples/live.yns
@@ -84,6 +106,10 @@ Send two JSON lines to the same session, then reproduce the complete experiment.
 
 ## How fast is it?
 
+The Windows ledger rebuilt in **1.17 s** with an unchanged binary versus **16.55 s** with recompilation forced. On a separate small budget CLI, the YNS agent checked an edit in **51.62 ms** versus **224.01 ms** for Blood 0.0.28. Both checks started fresh processes. Scope and validation differ. [Methods, versions and samples](BENCHMARKS.md#yns-30-preview)
+
+### Earlier 2.0 preview measurements
+
 ![Fresh checks took 51.34 ms for YNS, 119.75 ms for MSVC and 112.13 ms for Node.](docs/checks.svg)
 
 A running YNS session checked the same edit in **19.93 ms**. It rechecked one function and reused 1,001. The chart above starts a new process for each check. [Inspect all samples](bench/comparison.json).
@@ -100,6 +126,6 @@ These are medians of 12 runs on one Windows machine. Startup is included. [All w
 
 The [compiler frontend](bootstrap/seed.yns) is written in YNS. The full native build uses C++ and MSVC. It supports features such as records, collections, channels, JSON and HTTP. The separate [agent engine](agent/) supports a smaller set of programs. Its experimental `direct` command emits a Windows x64 executable without invoking a C++ compiler after bootstrap. Live updates currently preserve one unsigned integer in the session interpreter.
 
-No Node.js or Clang is required to build or use YNS. The JavaScript benchmark needs Node.js. Treat programs and tests as trusted code.
+The native Windows workflow needs neither Node.js nor Clang. Optional WASI builds use Clang. The token and comparison scripts use Node.js. Linux and macOS support is experimental and unverified. Treat programs and tests as trusted code.
 
 [Language guide](GUIDE.md) · [Agent integration](AGENTS.md) · [Examples](examples/) · [Third-party notices](THIRD_PARTY.md)

@@ -8,7 +8,18 @@ struct InternetHandle {
     HINTERNET value;
     ~InternetHandle(){if(value) WinHttpCloseHandle(value);}
 };
+static void lib_mock_http(const str& method,const str& url,const str& body){
+    if(!active_files)panic("mock_http requires provide MemFs");
+    std::lock_guard<std::mutex> lock(active_files->guard);
+    active_files->http[{method,url}]=body;
+}
 static Outcome<str> request_http(const str& url,const wchar_t* verb,const str& body){
+    if(active_files){
+        std::lock_guard<std::mutex> lock(active_files->guard);
+        auto it=active_files->http.find({verb[0]==L'G'?"GET":"POST",url});
+        if(it==active_files->http.end())return failure<str>("No HTTP fixture");
+        return success(it->second);
+    }
     int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,url.data(),int(url.size()),nullptr,0);
     if(!n || url.find(char(0))!=str::npos) return failure<str>("Invalid URL");
     std::wstring wide(n,L' ');

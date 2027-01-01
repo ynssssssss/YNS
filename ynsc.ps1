@@ -31,8 +31,8 @@ function Invoke-YnsCompile([string]$Source,[string]$Output,[string]$Mode) {
         if ($LASTEXITCODE) { throw ($messages -join [Environment]::NewLine) }
         return
     }
-    if (!(Test-Path -LiteralPath "$root\wasm-reference.ps1")) { throw 'WASI is available in the reference distribution' }
-    & "$root\wasm-reference.ps1" $root $Source $Output
+    if (!(Test-Path -LiteralPath "$root\wasi.ps1")) { throw 'Missing wasi.ps1' }
+    & "$root\wasi.ps1" $root $Source $Output
 }
 function Convert-YnsSource([string]$Compiler,[string]$InputFile,[string]$OutputFile,[string]$Mode) {
     $psi = [Diagnostics.ProcessStartInfo]::new()
@@ -92,7 +92,25 @@ try {
     if ($Action -eq 'cpp') { Write-Output "$stem.cpp"; return }
     $out = "$stem.exe"
     if ($Action -eq 'build') { $out = "$stem.wasm" }
-    Invoke-YnsCompile "$stem.cpp" $out $Action
+    # Only reuse a binary whose translation, tools, runtime and binary hash match.
+    $cacheable = $Action -in 'native','run','testbuild','test' -and $env:YNS_NO_CACHE -ne '1'
+    $hit=$false
+    if($cacheable){
+        $inputs=@($PSCommandPath,$driver,"$stem.cpp")
+        $inputs+=@(Get-ChildItem -Path "$root\src" -Recurse -File -Filter '*.hpp' | Sort-Object FullName | ForEach-Object {$_.FullName})
+        $inputs+="$root\src\vendor\httplib.h"
+        $key=@($env:YNS_CPU,$env:CL,$env:_CL_,$env:LINK,$env:INCLUDE,$env:LIB,$tools) -join '|'
+        foreach($inputFile in $inputs){$key+='|'+(Get-YnsDigest $inputFile)}
+        $hash=[Security.Cryptography.SHA256]::Create()
+        try{$key=[BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($key)))}finally{$hash.Dispose()}
+        if((Test-Path -LiteralPath "$out.key") -and (Test-Path -LiteralPath $out)){
+            $hit=[IO.File]::ReadAllText("$out.key") -ceq ($key+'|'+(Get-YnsDigest $out))
+        }
+    }
+    if(!$hit){
+        Invoke-YnsCompile "$stem.cpp" $out $Action
+        if($cacheable){[IO.File]::WriteAllText("$out.key",$key+'|'+(Get-YnsDigest $out))}
+    }
     if ($Action -eq 'check') { Write-Output 'OK'; return }
     if ($Action -eq 'test' -or $Action -eq 'run') {
         & $out @ProgramArgs
