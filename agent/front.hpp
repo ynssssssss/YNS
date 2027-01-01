@@ -104,6 +104,7 @@ using Program=map<string,Function>;
 struct Loader {
     Program p;
     set<string> active,done;
+    J sources=J::object();
     const J& overlays;
     explicit Loader(const J& o):overlays(o){}
     void load(const fs::path& input){
@@ -118,6 +119,7 @@ struct Loader {
             if(!f)fail({"",file},"read","Cannot open source file");
             text.assign(istreambuf_iterator<char>(f),{});
         }
+        sources[file]=text;
         auto tokens=lex(file,text);
         Reader r{tokens};
         while(!r.at("")){

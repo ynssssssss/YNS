@@ -4,6 +4,28 @@
 
 All times are median wall-clock milliseconds. Lower is better. Each series had three warmups and 12 measured runs with rotating execution order. The machine ran Windows 10.0.26300.0 on AMD64 Family 23 Model 113 Stepping 0. Tool versions were MSVC 19.44.35230, .NET Framework csc 14.8.10001 and Node.js 24.21.0.
 
+## Agent token usage
+
+[Harness](bench/tokens.cjs) · [Recorded counts](bench/tokens.json)
+
+Each run sends a complete unsaved file, tests it, requests context, previews a failing edit and a passing one, loads the passing edit, runs changed tests and advances state once. The baseline resends complete source for both previews and reload. The optimized client uses a revision-guarded patch for those three requests and asks for compact replies throughout. Both clients check outcomes including the failing seed, revision sequence and final state.
+
+| Extra functions | Encoding | Full requests + replies | Compact requests + replies | Reduction |
+|---:|---|---:|---:|---:|
+| 0 | o200k_base | 491 + 511 | 243 + 344 | 41.4% |
+| 0 | cl100k_base | 491 + 495 | 240 + 339 | 41.3% |
+| 1,000 | o200k_base | 60,491 + 6,514 | 15,243 + 349 | 76.7% |
+| 1,000 | cl100k_base | 60,491 + 6,498 | 15,240 + 344 | 76.7% |
+
+The optional Node.js harness encodes each minified JSON line including its newline separately. It normalizes file paths and timing values. These deterministic counts exclude model prompts, reasoning, transport wrappers and billing. A client that already reads from disk or filters replies locally may see smaller savings. The session stores source text in memory and still scans the candidate when checking a patch.
+
+After bootstrap, run from the repository root with Node.js and npm available.
+
+```powershell
+npm install --prefix build/token-tools --ignore-scripts --no-audit --no-fund js-tiktoken@1.0.21
+node bench/tokens.cjs
+```
+
 ## A one-function edit
 
 Each round changes a constant in `inc`, called twice by `twice`. The larger file adds 1,000 unrelated functions. Source generation and disk writes are outside the timer.

@@ -6,6 +6,16 @@
 
 YNS gives coding agents a way to ask **what would break if I changed this function?** An agent can inspect callers, try an unsaved edit and run the tests that depend on it. The running program keeps its current state while the agent experiments.
 
+## Send the change once
+
+With `examples/live.yns` loaded at revision 1, an agent can try a one-line edit without resending the program.
+
+```json
+{"op":"preview","revision":1,"patch":{"from":"n + 1","to":"n + 3"},"compact":true}
+```
+
+In a seven-request session, patches and compact replies reduced JSON traffic from **1,002 to 587 tokens** on this example and **67,005 to 15,592 tokens** with 1,000 extra functions. Both runs included the initial source. These counts use `o200k_base` and cover only the tool messages. [Reproduce the comparison](BENCHMARKS.md#agent-token-usage) · [Use patches](AGENTS.md#compact-edits)
+
 ## Try a change before committing it
 
 After [setup](#try-it-on-windows-x64), run this from PowerShell. It loads [live.yns](examples/live.yns), finds the tests that depend on `delta` and tries replacing `n + 1` with `n + 0`.

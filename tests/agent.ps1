@@ -42,6 +42,27 @@ test "other" { assert double(10) == 20 }
     Save-Fixture dep 'fn inc(n:u64)->u64{n+1}'
     $first=Send-Request @{op='test';file='main.yns';changed=$true;id='first'}
     Assert-Result ($first.ok -and $first.checked.Count -eq 6 -and $first.passed -eq 2 -and $first.id -eq 'first') 'initial check'
+    $summary=Send-Request @{op='test';file='main.yns';changed=$true;compact=$true;id=37}
+    Assert-Result ($summary.ok -and $summary.id -eq 37 -and $summary.checked_count -eq 0 -and $summary.skipped -eq 2 -and !$summary.results -and !$summary.engine) 'compact baseline'
+    $rev=$summary.revision
+    $patch=@{file='dep.yns';from='n+1';to='n'}
+    $failure=Send-Request @{op='preview';revision=$rev;patch=$patch;compact=$true}
+    Assert-Result ($failure.failed -eq 1 -and $failure.results[0].diagnostic.code -eq 'assertion_failed' -and $failure.checked_count -eq 1 -and $failure.skipped -eq 1) 'compact failure details'
+    foreach($from in 'fn','absent',''){
+        $no=Send-Request @{op='reload';revision=$rev;patch=@{from=$from;to='x'};compact=$true}
+        Assert-Result (!$no.ok -and $no.revision -eq $rev) 'reject ambiguous and missing patches'
+    }
+    $stale=Send-Request @{op='reload';revision=0;patch=$patch}
+    Assert-Result (!$stale.ok -and $stale.revision -eq $rev) 'stale patch'
+    $missing=Send-Request @{op='reload';patch=$patch}
+    Assert-Result (!$missing.ok -and $missing.revision -eq $rev) 'missing patch revision'
+    $overlay=Send-Request @{op='reload';file='main.yns';overlays=@{'dep.yns'='fn inc(n:u64)->u64{n+8}'}}
+    $accepted=Send-Request @{op='reload';revision=$overlay.revision;patch=@{file='dep.yns';from='n+8';to='n+2'};compact=$true}
+    $run=Send-Request @{op='run';compact=$true}
+    Assert-Result ($accepted.ok -and $accepted.checked_count -eq 1 -and $run.stdout.Trim() -eq '42' -and (Get-Content "$temp/dep.yns" -Raw).Contains('n+1')) 'patch uses overlay and leaves disk untouched'
+    $restore=Send-Request @{op='test';file='main.yns'}
+    Assert-Result $restore.ok 'restore baseline'
+    $first.revision=$restore.revision
     $info=Send-Request @{op='context';name='inc'}
     Assert-Result ($info.symbol.params[0].type -eq 'u64' -and $info.symbol.callers[0] -eq 'step' -and $info.symbol.tests.Count -eq 1 -and $info.symbol.tests[0] -eq 'depends') 'imported function context'
     $probe=Send-Request @{op='preview';file='main.yns';revision=$first.revision;overlays=@{'dep.yns'='fn inc(n:u64)->u64{n}'}}

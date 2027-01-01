@@ -71,6 +71,26 @@ int main(int argc,char** argv){
         if(request.contains("id"))result["id"]=request["id"];
         result["engine"]="agent";
         result["elapsed_us"]=chrono::duration_cast<chrono::microseconds>(chrono::steady_clock::now()-begin).count();
+        if(server&&request.is_object()&&request.contains("compact")&&request.at("compact")==true){
+            result.erase("engine");
+            result.erase("elapsed_us");
+            if(result.contains("checked")){
+                result["checked_count"]=result.at("checked").size();
+                result.erase("checked");
+                if(request.value("op",J("check"))!="impact"){
+                    result["affected_count"]=result.at("affected").size();
+                    result.erase("affected");
+                }
+            }
+            if(result.contains("results")){
+                auto& items=result.at("results");
+                for(auto it=items.begin();it!=items.end();){
+                    if(it->at("ok")==true)it=items.erase(it);
+                    else ++it;
+                }
+                if(items.empty())result.erase("results");
+            }
+        }
         bool ok=result.at("ok").get<bool>();
         if(fallback&&argc==3){
             if(ok)cout<<"OK\n";else cerr<<result.at("diagnostic").dump()<<'\n';

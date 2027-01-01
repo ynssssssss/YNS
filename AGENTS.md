@@ -2,6 +2,22 @@
 
 Run `.\yns.cmd bootstrap` after setup or compiler changes. Work from the repository root. Use trusted source only. Native tests execute code and the session is not a security sandbox.
 
+## Compact edits
+
+Use one `serve` process. Load the file once, then use the revision returned by the server. The following assumes a new session.
+
+```jsonl
+{"op":"test","file":"examples/live.yns","compact":true}
+{"op":"preview","revision":1,"patch":{"from":"n + 1","to":"n + 3"},"compact":true}
+{"op":"reload","revision":1,"patch":{"from":"n + 1","to":"n + 3"},"compact":true}
+{"op":"test","changed":true,"compact":true}
+```
+
+- `patch.from` must match exactly once, including spaces. Expand the surrounding text if ambiguous. `patch.to` replaces that literal text. To change an import, include `file` inside `patch` relative to the process working directory. Omit top-level `file`, `source` and `overlays`.
+- A patch targets the last successfully loaded in-memory sources, including unsaved imports. Already loaded files keep their cached text even if disk changes. New imports can read from disk. Reload from disk explicitly to refresh. Preview discards the candidate. Reload changes only the session. Save separately after checking disk for conflicts.
+- For a failed property, merge the replay fields into the original preview request and retain its patch. A stale revision requires inspecting the new baseline.
+- `compact:true` applies to one request. It omits timing, engine and passing test records. Checks report `checked_count` and `affected_count` instead of name lists. Failure diagnostics, suggested edits, replay fields and test totals remain. Use `context` or `impact` for specific names. Omit `compact` for the full response.
+
 ## Short feedback loop
 
 1. Use `.\yns.cmd outline FILE --json` to inspect names and `.\yns.cmd check FILE --json` to validate an edit.

@@ -76,6 +76,7 @@ struct Session {
     set<string> passed;
     U revision=0,state=0;
     string root;
+    J sources=J::object();
     J update(const J& q){
         auto file=fs::absolute(fs::u8path(q.at("file").get<string>())).lexically_normal();
         J overlays=J::object();
@@ -104,7 +105,7 @@ struct Session {
         auto affected=impact(next,changed);
         if(reset){passed.clear();state=0;}
         for(auto& key:affected)passed.erase(key);
-        root=file.u8string();live.swap(next);++revision;
+        sources.swap(loader.sources);root=file.u8string();live.swap(next);++revision;
         return {{"ok",true},{"checked",checked},{"affected",affected},{"reused",live.size()-checked.size()},{"revision",revision},{"files",loader.done.size()}};
     }
     J tests(const J& q){
@@ -158,6 +159,27 @@ struct Session {
         if(!valid.count(op))throw runtime_error("Unknown operation "+op);
         if(op=="reset"){*this=Session{};return {{"ok",true}};}
         if(q.contains("revision")&&q.at("revision")!=revision)throw runtime_error("Stale revision");
+        if(q.contains("patch")){
+            if(op!="preview"&&op!="reload")throw runtime_error("Patch requires preview or reload");
+            if(!revision||!q.contains("revision")||q.contains("source")||q.contains("overlays")||q.contains("file"))
+                throw runtime_error("Patch requires a loaded revision and no source overrides");
+            const auto& patch=q.at("patch");
+            auto path=fs::absolute(fs::u8path(patch.value("file",root))).lexically_normal().u8string();
+            if(!sources.contains(path))throw runtime_error("Patch file outside loaded program");
+            auto before=patch.at("from").get<string>();
+            auto after=patch.at("to").get<string>();
+            auto text=sources.at(path).get<string>();
+            auto pos=text.find(before);
+            if(before.empty()||pos==string::npos||text.find(before,pos+1)!=string::npos)
+                throw runtime_error("Patch must match exactly once");
+            text.replace(pos,before.size(),after);
+            J expanded=q;
+            expanded.erase("patch");
+            expanded["file"]=root;
+            expanded["overlays"]=sources;
+            expanded["overlays"][path]=move(text);
+            return request(expanded);
+        }
         if(op=="preview"){
             if(!q.contains("file"))throw runtime_error("Preview requires an entry file");
             // Keep edits, test results and invalidations private to this request.
