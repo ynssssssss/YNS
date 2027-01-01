@@ -1,3 +1,4 @@
+#pragma once
 #include "vendor/json.hpp"
 using Json=nlohmann::json;
 static bool lib_json_valid(const str& input){return Json::accept(input);}

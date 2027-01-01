@@ -22,7 +22,40 @@ function Get-YnsDigest([string]$FileName) {
 function Invoke-YnsCompile([string]$Source,[string]$Output,[string]$Mode) {
     if ($Mode -ne 'build') {
         $flags = @('/nologo','/std:c++17','/permissive-','/EHsc','/MT','/utf-8','/fp:precise','/bigobj','/D_CRT_SECURE_NO_WARNINGS',"/I$root\src",'/we4715')
-        if ($Mode -eq 'check') { $flags += '/Zs' }
+        if ($Mode -eq 'check') {
+            $flags += '/Zs'
+            if($env:YNS_NO_CACHE -ne '1'){
+                # Keep source declarations out of the PCH. Every edit still
+                # translates all modules and checks all bodies, including tests.
+                $code=[IO.File]::ReadAllText($Source)
+                $prefix=[regex]::Match($code,'\A(?:#[^\n]*\n)+').Value
+                if($prefix){
+                    $header="$Source.prefix.hpp"
+                    $pch="$Source.pch"
+                    $name=[IO.Path]::GetFileName($header)
+                    $incLine='#include "'+$name+'"'+[Environment]::NewLine
+                    $utf8=[Text.UTF8Encoding]::new($false)
+                    $inputs=@($PSCommandPath,$driver)
+                    $inputs+=@(Get-ChildItem -Path "$root\src" -File -Recurse | Sort-Object FullName | ForEach-Object {$_.FullName})
+                    $key=@($prefix,$env:INCLUDE,$env:CL,$env:_CL_,$Source) -join '|'
+                    foreach($f in $inputs){$key+='|'+(Get-YnsDigest $f)}
+                    $valid=(Test-Path -LiteralPath $pch) -and (Test-Path -LiteralPath "$pch.key") -and
+                        (Test-Path -LiteralPath $header) -and [IO.File]::ReadAllText($header) -ceq $prefix -and
+                        [IO.File]::ReadAllText("$pch.key") -ceq ($key+'|'+(Get-YnsDigest $pch))
+                    if(!$valid){
+                        [IO.File]::WriteAllText($header,$prefix,$utf8)
+                        [IO.File]::WriteAllText("$Source.prefix.cpp",$incLine,$utf8)
+                        $create=@($flags | Where-Object {$_ -ne '/Zs'})
+                        $log=& $driver @create /c "/Yc$name" "/Fp$pch" "/Fo$Source.prefix.obj" "$Source.prefix.cpp" 2>&1
+                        if($LASTEXITCODE){throw ($log -join [Environment]::NewLine)}
+                        [IO.File]::WriteAllText("$pch.key",($key+'|'+(Get-YnsDigest $pch)),$utf8)
+                    }
+                    [IO.File]::WriteAllText("$Source.body.cpp",$incLine+$code.Substring($prefix.Length),$utf8)
+                    $Source="$Source.body.cpp"
+                    $flags+=@("/Yu$name","/Fp$pch")
+                }
+            }
+        }
         else {
             $flags += @('/O2',"/Fo$Output.obj","/Fe$Output")
             if ($env:YNS_CPU -eq 'avx2') { $flags += '/arch:AVX2' }
@@ -87,7 +120,7 @@ try {
     $target = Join-Path (Split-Path -Parent $entry) "build\$name"
     New-Item -ItemType Directory -Force $target | Out-Null
     $stem = "$target\$name.self.$Action"
-    $translation = if($Action -eq 'testbuild') { 'test' } else { $Action }
+    $translation = if($Action -in 'testbuild','check') { 'test' } else { $Action }
     Convert-YnsSource $compiler $entry "$stem.cpp" $translation
     if ($Action -eq 'cpp') { Write-Output "$stem.cpp"; return }
     $out = "$stem.exe"

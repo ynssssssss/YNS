@@ -1,0 +1,36 @@
+// Each action advances one worker. The tens digit counts finished
+// workers and the units digit is the shared counter.
+fn atomic_step(state: u64, worker: u64) -> u64 needs {} {
+    if state == 0 { return 11 + worker * 100 }
+    if state == 11 && worker == 1 { return 22 }
+    if state == 111 && worker == 0 { return 22 }
+    state
+}
+
+fn lost_update(state: u64, worker: u64) -> u64 needs {} {
+    if state == 11 && worker == 1 { return 21 }
+    atomic_step(state,worker)
+}
+
+fn consistent(state: u64) -> bool needs {} {
+    (state / 10) % 10 == state % 10
+}
+
+fn main() {
+    let result = explore(0,2,8,lost_update,consistent)
+    print(match result { Ok(n) => "Reached $n states", Err(reason) => reason })
+}
+
+test "both completion orders are covered" {
+    assert explore(0,2,8,atomic_step,consistent).unwrap_or(0) == 4
+}
+
+test "shortest failing schedule" {
+    let result = explore(0,2,8,lost_update,consistent)
+    let reason = match result { Ok(n) => "unexpected success", Err(message) => message }
+    assert reason == "violation state=21 actions=0,1"
+}
+
+test "a cutoff cannot pass" {
+    assert !explore(0,2,2,atomic_step,consistent).is_ok()
+}

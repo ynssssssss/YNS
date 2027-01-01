@@ -2,6 +2,8 @@
 #include "win64.hpp"
 #endif
 #include "session.hpp"
+#include "index.hpp"
+#include "workspace.hpp"
 using namespace yns;
 // Only record successful complete suites. Match exact source tokens instead
 // of mtimes so an edit followed by a failed run cannot mask a stale result.
@@ -33,11 +35,15 @@ J changedTests(Session& session,const fs::path& file,const char* exe){
 int main(int argc,char** argv){
     ios::sync_with_stdio(false);cin.tie(nullptr);
     Session session;
+    SymbolIndex index;
+    Workspace workspace;
+    bool catalog=argc>=2&&string(argv[1])=="catalog";
+    bool search=argc>=2&&string(argv[1])=="search";
     bool server=argc==2&&string(argv[1])=="serve";
     bool changed=argc>=2&&string(argv[1])=="test";
     if(changed&&(argc<4||string(argv[3])!="--changed"||argc>5||(argc==5&&string(argv[4])!="--json")))return 42;
     bool fallback=changed||(argc>=2&&string(argv[1])=="check");
-    if(!server&&argc<3)return 42;
+    if(!server&&!catalog&&argc<3)return 42;
     string line;
     do{
         if(server&&!getline(cin,line))break;
@@ -45,6 +51,14 @@ int main(int argc,char** argv){
         J request,result;
         try{
             if(server)request=J::parse(line);
+            else if(search||catalog){
+                request={{"op","search"}};
+                if(catalog)request["catalogRoot"]=fs::absolute(fs::u8path(argv[0])).parent_path().parent_path().parent_path().u8string();
+                else request["file"]=argv[2];
+                int start=catalog?2:3;
+                if(argc>start)request["query"]=argv[start];
+                if(argc>start+1)request["max_bytes"]=stoull(argv[start+1]);
+            }
             else{
                 request={{"file",argv[2]},{"op",fallback?"check":argv[1]}};
                 if(fallback){
@@ -57,7 +71,10 @@ int main(int argc,char** argv){
                     }
                 }
             }
-            if(changed){
+            if(request.value("op","")=="search"){
+                if(server&&request.contains("catalogRoot"))throw runtime_error("Use the catalog command");
+                result=index.search(request);
+            }else if(changed){
                 session.update(request);
                 result=changedTests(session,fs::u8path(argv[2]),argv[0]);
             }else if(!server&&string(argv[1])=="direct"){
@@ -67,7 +84,10 @@ int main(int argc,char** argv){
 #else
                 throw runtime_error("Direct backend requires Windows x64");
 #endif
-            }else result=session.request(request);
+            }else{
+                result=workspace.dispatch(session,request);
+                if(request.value("op","")=="reset")index.cache.clear();
+            }
         }catch(const Issue& e){
             if(fallback&&e.data.at("code")=="full_check_required")return 42;
             result={{"ok",false},{"diagnostic",e.data},{"revision",session.revision}};

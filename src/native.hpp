@@ -1,4 +1,22 @@
 #include <iterator>
+
+template<class Tag,u64 Low,u64 High> class Refined {
+    static_assert(Low<High,"Empty refinement");
+    u64 value;
+    explicit Refined(u64 n):value(n){}
+public:
+    static std::optional<Refined> c_new(u64 n){
+        if(n<Low||n>=High)return {};
+        return Refined(n);
+    }
+    template<u64 N> static Refined literal(){
+        static_assert(N>=Low&&N<High,"Literal outside refinement");
+        return Refined(N);
+    }
+    u64 number() const {return value;}
+};
+template<class Tag,u64 Low,u64 High>
+static u64 method_c_number(const Refined<Tag,Low,High>& n){return n.number();}
 // A forward range lets vector::insert construct the new tail in place,
 // with one capacity decision and no initialization pass over the buffer.
 template<class F> struct GeneratedRange {

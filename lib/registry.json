@@ -1,0 +1,16 @@
+[
+  {
+    "name": "csv",
+    "version": "1.0.0",
+    "summary": "Read and write CSV records with quoted fields and embedded newlines.",
+    "exports": ["csv_parse", "csv_write"],
+    "example": "examples/csv.yns"
+  },
+  {
+    "name": "matrix",
+    "version": "1.0.0",
+    "summary": "Create dense floating-point matrices and multiply them.",
+    "exports": ["Matrix", "matrix", "matmul"],
+    "example": "examples/matrix.yns"
+  }
+]

@@ -1,5 +1,5 @@
 # Exercise only controls of the child process created by the ledger test.
-param([Parameter(Mandatory)]$Window,[Parameter(Mandatory)][string]$Workspace)
+param([Parameter(Mandatory)]$Window,[Parameter(Mandatory)][string]$Workspace,[switch]$Contacts)
 $ErrorActionPreference='Stop'
 if (!('YnsFormTest' -as [type])) {
     Add-Type -TypeDefinition @"
@@ -44,6 +44,20 @@ public static class YnsFormTest {
 "@
 }
 $handle=[YnsFormTest]::Find($Window.Id)
+if($Contacts){
+    [YnsFormTest]::Action($handle,20,'Ada')
+    [YnsFormTest]::Action($handle,21,'ada@example.org')
+    [YnsFormTest]::Action($handle,22,'Engineering')
+    [YnsFormTest]::Action($handle,1,'')
+    if([YnsFormTest]::Panel($handle) -notmatch 'ada@example.org +Engineering'){throw 'Contact missing'}
+    [YnsFormTest]::Action($handle,20,'Grace')
+    [YnsFormTest]::Action($handle,2,'')
+    if([YnsFormTest]::Panel($handle) -notmatch 'Contacts +/ +0'){throw 'Contact search failed'}
+    [YnsFormTest]::Action($handle,3,'')
+    if([YnsFormTest]::Panel($handle) -notmatch 'Ada'){throw 'Contact list failed'}
+    'Desktop contacts passed'
+    return
+}
 if([YnsFormTest]::Panel($handle) -notmatch '1350'){throw 'Existing entries missing'}
 [YnsFormTest]::Action($handle,10,'Transit')
 [YnsFormTest]::Action($handle,11,'150')

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 270" role="img" aria-labelledby="title desc">
+<title id="title">Time to check an edit and run affected tests</title>
+<desc id="desc">Median of seven warm edits in a generated scalar project. YNS 3.1 took 50 milliseconds and YNS 3.0 took 765 milliseconds.</desc>
+<rect width="1040" height="270" rx="16" fill="#101e31"/>
+<g font-family="Segoe UI,Arial,sans-serif" fill="#f5f8ff">
+<text x="40" y="52" font-size="27" font-weight="600">One edit across a 101-file project</text>
+<text x="1000" y="51" text-anchor="end" font-size="18" fill="#99b7ce">Median time  /  lower is better</text>
+<g font-size="21"><text x="40" y="113">YNS 3.1</text><text x="40" y="174">YNS 3.0</text>
+<rect x="163" y="89" width="46" height="31" rx="5" fill="#56e6c1"/>
+<rect x="163" y="150" width="703" height="31" rx="5" fill="#829ab6"/>
+<text x="226" y="113" fill="#56e6c1">50 ms</text><text x="884" y="174">765 ms</text></g>
+<text x="40" y="234" font-size="19" fill="#bdd2e7">100,201 generated lines  /  scalar agent session  /  7 warm edits  /  Windows x64</text>
+</g></svg>

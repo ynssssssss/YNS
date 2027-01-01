@@ -190,6 +190,7 @@ fn number(token: str) -> str {
 }
 
 fn module_for(name: str) -> str {
+    if name == "explore" { return "verify" }
     if name == "desktop_form" { return "desktop" }
     if name == "mock_http" { return "http" }
     if name == "http_serve_once" { return "server" }
@@ -416,6 +417,9 @@ fn primary(w: [str], start: u64) -> Fragment {
         return part(name + "(" + args.text + ")", args.next)
     }
     if token.byte(0) >= 65 && token.byte(0) <= 90 && w[i] == "." {
+        if w[i+1] == "literal" && w[i+2] == "(" && w[i+4] == ")" && digit(w[i+3].byte(0)) {
+            return part(name + "::literal<" + number(w[i+3]) + ">()", i+5)
+        }
         let constructor = name + "::" + ident(w[i+1])
         if w[i+2] == "(" {
             let variant = arguments(w,i+3)
@@ -551,6 +555,12 @@ fn block(w: [str], start: u64, tail: bool) -> Fragment {
     while w[i] != "}" {
         let keyword = w[i]
         if keyword == ";" { i = i + 1 continue }
+        if keyword == "provide" && w[i+1] == "Serial" {
+            let serialBody = block(w,i+2,tail)
+            lines.push("{ProvideSerial serial;" + serialBody.text + "}")
+            i = serialBody.next
+            continue
+        }
         if keyword == "provide" && w[i+1] == "MemFs" {
             let scopeBody = block(w,i+2,tail)
             lines.push("{ProvideMemoryFiles files;" + scopeBody.text + "}")
@@ -736,7 +746,61 @@ fn check_values(w: [str], start: u64, end: u64) {
     }
 }
 
+// Optional capability declarations. Traverse references from each annotated
+// function, including named callback arguments, with cycle detection.
+struct Footprint { name: str, start: u64, end: u64, declared: bool, allowed: [str] }
+
+fn capability(name: str) -> str {
+    if name == "print" || name == "log" || name == "read_all" || name == "read_bytes" { return "Stdio" }
+    if name == "read_file" || name == "write_file" || name == "exists" { return "Files" }
+    if name == "now_ms" || name == "date_utc" || name == "sleep_ms" { return "Clock" }
+    if name == "env" || name == "args" { return "Process" }
+    if name == "sqlite_query" { return "Database" }
+    if name == "desktop_form" { return "Desktop" }
+    if name == "fork" { return "Tasks" }
+    if name == "http_get" || name == "http_post" || name == "http_serve" || name == "http_serve_once" || name == "http_serve_on" { return "Network" }
+    return ""
+}
+
+fn permits(items: [str], target: str) -> bool {
+    for item in items { if item == target { return true } }
+    return false
+}
+
+fn audit(w: [str], functions: [Footprint]) {
+    for root in functions {
+        if !root.declared { continue }
+        let queue: [str] = [root.name]
+        let cursor = 0
+        while cursor < queue.len() {
+            let current = queue[cursor]
+            cursor = cursor + 1
+            for f in functions {
+                if f.name != current { continue }
+                let k = f.start
+                while k < f.end {
+                    let token = w[k]
+                    if letter(token.byte(0)) {
+                        let need = capability(token)
+                        if need != "" && !permits(root.allowed,need) {
+                            log(root.name + " needs " + need + " via " + current + "." + token)
+                            assert false
+                        }
+                        if !permits(queue,token) {
+                            for candidate in functions {
+                                if candidate.name == token { queue.push(token) break }
+                            }
+                        }
+                    }
+                    k = k + 1
+                }
+            }
+        }
+    }
+}
+
 fn translate(w: [str], testing: bool) -> str {
+    let functions: [Footprint] = []
     let tests: [str] = []
     let list: [str] = []
     let include = "#define YNS_TASKS\n#include \"runtime.hpp\"\n#include \"channel.hpp\"\n#include \"outcome.hpp\"\n"
@@ -767,6 +831,12 @@ fn translate(w: [str], testing: bool) -> str {
     let receiver = ""
     let i = 0
     while w[i] != "" {
+        let derive = w[i] == "derive"
+        if derive {
+            assert w[i+1] == "Json" && w[i+2] == "struct"
+            if !include.contains("#include \"json.hpp\"\n") { include = include + "#include \"json.hpp\"\n" }
+            i = i + 2
+        }
         let keyword = w[i]
         if keyword == "}" && receiver != "" { receiver = "" i = i + 1 continue }
         if keyword == "trait" {
@@ -807,6 +877,15 @@ fn translate(w: [str], testing: bool) -> str {
         let name = ident(w[i + 1])
         if name == "c_main" { foundMain = true }
         i = i + 2
+        if keyword == "refine" {
+            assert w[i] == "=" && w[i+2] == ".."
+            let low = parse_u64(w[i+1])
+            let high = parse_u64(w[i+3])
+            assert low < high
+            headers.push("using " + name + "=Refined<struct Tag_" + name + "," + str(low) + "ULL," + str(high) + "ULL>;")
+            i = i + 4
+            continue
+        }
         if keyword == "enum" {
             let decl = enumeration(w,i,name)
             headers.push(decl.text)
@@ -837,9 +916,14 @@ fn translate(w: [str], testing: bool) -> str {
             i = i + 1
             let fields: [str] = []
             let guide: [str] = []
+            let encode: [str] = []
             while w[i] != "}" {
                 assert w[i + 1] == ":"
                 let field = datatype(w, i + 2)
+                if derive {
+                    assert generic == ""
+                    encode.push("obj[\"" + w[i] + "\"]=v." + ident(w[i]) + ";")
+                }
                 guide.push(field.text)
                 fields.push(field.text + " " + ident(w[i]) + ";")
                 i = field.next
@@ -848,6 +932,9 @@ fn translate(w: [str], testing: bool) -> str {
                 i = i + 1
             }
             headers.push(generic + "struct " + name + "{" + constraints + fields.join(" ") + "};")
+            if derive {
+                headers.push("static str method_c_to_json(const " + name + "& v){Json obj=Json::object();" + encode.join("") + "return obj.dump();}")
+            }
             if generic != "" { headers.push(generic + name + "(" + guide.join(",") + ")->" + name + "<" + typeNames.join(",") + ">;") }
             i = i + 1
             continue
@@ -873,17 +960,33 @@ fn translate(w: [str], testing: bool) -> str {
             output = result.text
             i = result.next
         }
+        let plainName = name.slice(2,name.len())
         if receiver != "" {
             name = "method_" + name
             if output == "c_Self" { output = receiver }
         }
         let signature = generic + "static " + output + " " + name + "(" + params.join(",") + ")"
         headers.push(signature + ";")
+        let declared = w[i] == "needs"
+        let allowed: [str] = []
+        if declared {
+            assert w[i+1] == "{"
+            i = i + 2
+            while w[i] != "}" {
+                assert permits(["Stdio","Files","Clock","Process","Database","Network","Desktop","Tasks"],w[i])
+                allowed.push(w[i])
+                i = i + 1
+                if w[i] == "," { i = i + 1 } else { assert w[i] == "}" }
+            }
+            i = i + 1
+        }
         let body = block(w, i,output != "void")
+        functions.push(Footprint { name: plainName, start: i, end: body.next, declared: declared, allowed: allowed })
         check_values(w,i,body.next)
         definitions.push(signature + "{" + constraints + body.text + "}")
         i = body.next
     }
+    audit(w,functions)
     let entry = ""
     if foundMain { entry = "c_main();" }
     if testing {

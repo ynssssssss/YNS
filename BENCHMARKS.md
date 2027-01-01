@@ -1,5 +1,40 @@
 # YNS benchmarks
 
+## YNS 3.1 preview
+
+These are development measurements on one Windows x64 machine (build 26300, AMD Family 23 Model 113). Other builds could overlap. Each row measures its own operation. No model was timed. The results cannot establish which language gets more real tasks right or needs fewer model tokens.
+
+| Operation | Median YNS 3.1 | Comparison median | Raw samples |
+|---|---:|---:|---|
+| Saved edit and affected test, generated 101 files | 50.106 ms | YNS 3.0 765.235 ms | [3.1](bench/scale.json) · [3.0](bench/scale-30.json) |
+| Native HTTP service check | 1,800 ms | Cache disabled 7,511 ms | [Service](bench/apps.json) |
+| Native expense tracker check | 1,724 ms | Cache disabled 9,669 ms | [Ledger](bench/apps.json) |
+| New process checking 25,000 generated functions | 1,182 ms | Blood 3,853 ms | [Check](bench/large-check.json) |
+| Three route tests after an edit | 42.8 ms evaluator | Blood 1,712 ms native | [Routes](bench/routes.json) |
+
+### What each script measures
+
+- [Scale](bench/scale.cjs) generates 100,201 lines with 25,001 functions and 100 tests. The initial test request took 811 ms in 3.1 and 990 ms in 3.0. Seven later requests changed a constant in one module. Each rechecked one declaration, reused 25,100, ran one affected test and skipped 99. The harness checked program output each time. Timing spans the JSONL request and response after saving the file. A separately timed search interleaved in 3.1 took 43.3 ms median. The 3.0 binary ran first in a separate session. This synthetic project has independent module chains and low invalidation. A shared API change could cost much more.
+- [Applications](bench/apps.ps1) edits a string in the actual [service](examples/service.yns) and [ledger](examples/expenses.yns). One warmup and five pairs of fresh full checks compare precompiled runtime headers enabled and disabled. Both translate the entire app and check test bodies. A deliberately invalid test must fail after warming the cache. These times exclude linking, launching and UI interactions.
+- [Large check](bench/large-check.cjs) uses one generated file per language, matching arithmetic bodies in chains of 50 with language-specific entry points. The 3.26× time ratio compares the YNS scalar agent checker with Blood's offline package checker. Validation coverage and package overhead differ.
+- [Routes](bench/routes.cjs) copies [the gateway's routing function and tests](examples/routes.yns), edits the path and expected request, and requires three passing tests from each tool. YNS evaluates the scalar code. Blood builds and runs native tests. This measures feedback latency for two workflows. It excludes sockets and does not measure HTTP throughput or native execution speed.
+
+Both cross-language scripts use Blood 0.0.28 at `905363dd`, alternate tool order, discard one warmup and measure seven fresh processes per tool including startup and output. File writes are outside the timer. Disk caches may be warm. The large inputs are generated. No third-party production codebase was measured.
+
+### Reproduce
+
+Use the Windows setup in the README. The benchmark drivers use Node.js and PowerShell. For Blood, supply an absolute executable path and configure its native tools on PATH and SDK libraries in LIB. Build the optional 3.0 agent with `.\ynsc.cmd agent` in a separate checkout of [4e1b67a](https://github.com/ynssssssss/YNS/commit/4e1b67a).
+
+```powershell
+node bench/scale.cjs
+node bench/scale.cjs C:\base30\build\ynsc\agent.exe
+.\bench\apps.ps1
+node bench/large-check.cjs C:\tools\blood.exe
+node bench/routes.cjs C:\tools\blood.exe
+```
+
+Results go into `build/`. Use `.\bench\apps.ps1 -Baseline bench/apps.json -MaxRatio 1.4` to fail if either cached median exceeds 140% of its baseline. Establish a local baseline first on different hardware.
+
 ## YNS 3.0 preview
 
 The measurements below cover one Windows x64 machine. The scripts measure tool operations. They do not establish how quickly an AI model completes an application.

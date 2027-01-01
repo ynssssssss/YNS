@@ -1,6 +1,8 @@
 @echo off
 setlocal
 set "engine=%~dp0build\ynsc\agent.exe"
+if /i "%~1"=="search" goto agent
+if /i "%~1"=="catalog" goto agent
 if /i "%~1"=="serve" goto agent
 if /i "%~1"=="direct" goto agent
 if /i "%~1"=="test" if /i "%~3"=="--changed" if exist "%engine%" goto check

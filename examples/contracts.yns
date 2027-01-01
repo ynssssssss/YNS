@@ -1,0 +1,20 @@
+refine Port = 1..65536
+derive Json struct Reply { name: str, ready: bool, port: u64 }
+
+fn describe(port: Port) -> str needs {} {
+    let response = Reply { name: "ledger", ready: true, port: port.number() }
+    response.to_json()
+}
+
+fn main() needs { Stdio } {
+    print(describe(Port.literal(8080)))
+}
+
+test "bounds and JSON" {
+    assert !Port.new(0).is_some()
+    assert Port.new(65535).is_some()
+    assert !Port.new(65536).is_some()
+    let doc = describe(Port.literal(443))
+    assert json_get(doc,"/port").unwrap_or("") == "443"
+    assert json_get(doc,"/ready").unwrap_or("") == "true"
+}

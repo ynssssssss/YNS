@@ -33,7 +33,7 @@ struct Token {
 }
 bool letter(char c){return c=='_'||isalpha((unsigned char)c);}
 bool digit(char c){return c>='0'&&c<='9';}
-vector<Token> lex(const string& file,const string& src){
+vector<Token> lex(const string& file,const string& src,bool index=false){
     vector<Token> out;
     size_t i=src.compare(0,3,"\xef\xbb\xbf")==0?3:0;
     int line=1,col=1;
@@ -45,11 +45,21 @@ vector<Token> lex(const string& file,const string& src){
         Token t{"",file,line,col};
         if(letter(c)){
             while(i<src.size()&&(letter(src[i])||digit(src[i]))) ++i;
-            if(c=='r'&&src[i]=='#')full(t);
+            if(c=='r'&&src[i]=='#'){
+                if(!index)full(t);
+                auto end=src.find("\"#",i+2);
+                if(end==string::npos)fail(t,"string","Unclosed raw string");
+                i=end+2;
+                int lines=int(count(src.begin()+begin,src.begin()+i,'\n'));
+                if(lines){
+                    line+=lines;col=int(i-src.rfind('\n',i-1));
+                    t.s=src.substr(begin,i-begin);out.push_back(move(t));continue;
+                }
+            }
         }else if(digit(c)){
             while(digit(src[i]))++i;
             if(src.compare(i,3,"u64")==0)i+=3;
-            else if(letter(src[i])||(src[i]=='.'&&src[i+1]!='.'))full(t);
+            else if(!index&&(letter(src[i])||(src[i]=='.'&&src[i+1]!='.')))full(t);
         }else if(c=='"'){
             while(i<src.size()&&src[i]!='"'){
                 if(src[i]=='\n')break;
@@ -103,6 +113,8 @@ struct Function {
 using Program=map<string,Function>;
 struct Loader {
     Program p;
+    bool shallow=false;
+    map<string,vector<string>> imports;
     set<string> active,done;
     J sources=J::object();
     const J& overlays;
@@ -126,7 +138,9 @@ struct Loader {
             if(r.eat("use")){
                 string target=r.quoted();
                 if(target.empty()||target.front()=='@')full(r.cur());
-                load(path.parent_path()/fs::u8path(target));r.eat(";");continue;
+                imports[file].push_back(target);
+                if(!shallow)load(path.parent_path()/fs::u8path(target));
+                r.eat(";");continue;
             }
             size_t start=r.i;
             Function fn;
@@ -151,6 +165,7 @@ struct Loader {
                 r.take(")");
             }
             if(!fn.test&&r.eat("->"))fn.result=r.type();
+            if(r.at("needs"))full(r.cur());
             if(fn.name.s=="main"&&(!fn.args.empty()||fn.result!="void"))fail(fn.name,"entry","Expected fn main()");
             if(fn.test&&(fn.args.size()>1||(!fn.args.empty()&&fn.args[0].second!="u64")))fail(fn.name,"seed","Use one u64 test parameter");
             fn.signature=fn.result;
@@ -238,7 +253,7 @@ struct Checker:Reader {
         else if(t.s=="read_all"){result="str";args={"u64"};}
         else{
             if(!program.count(t.s)){
-                static const set<string> other={"args","env","now_ms","sleep_ms","log","read_file","write_file","exists","read_bytes","join","str","f64","len","Ok","Err","Some","regex_match","date_utc","parse_int","sqlite_query"};
+                static const set<string> other={"args","env","now_ms","sleep_ms","log","read_file","write_file","exists","read_bytes","join","str","f64","len","Ok","Err","Some","regex_match","date_utc","parse_int","sqlite_query","explore","mock_http","desktop_form"};
                 if(other.count(t.s)||t.s.find("http_")==0||t.s.find("json_")==0)full(t);
                 unknown(t,true);
             }
@@ -266,12 +281,24 @@ struct Checker:Reader {
         while(at(".")){
             auto dot=next();if(!eat("trim"))full(dot);take("(");take(")");expect(dot,"str",left);emit("trim");
         }
-        static const map<string,int> rank={{"==",3},{"!=",3},{"<",4},{"<=",4},{">",4},{">=",4},{"+",5},{"-",5},{"*",6},{"/",6},{"%",6}};
+        static const map<string,int> rank={{"||",1},{"&&",2},{"==",3},{"!=",3},{"<",4},{"<=",4},{">",4},{">=",4},{"+",5},{"-",5},{"*",6},{"/",6},{"%",6}};
         while(true){
-            if(at("&&")||at("||")||at("[")||at("?"))full(cur());
+            if(at("[")||at("?"))full(cur());
             auto op=rank.find(cur().s);
             if(op==rank.end()||op->second<minLevel)break;
-            size_t pos=i;auto t=next();auto right=expression(op->second+1);
+            size_t pos=i;auto t=next();
+            if(t.s=="&&"||t.s=="||"){
+                expect(t,"bool",left);
+                if(t.s=="||")emit("!");
+                auto skip=emit("jz");
+                expect(t,"bool",expression(op->second+1));
+                auto done=emit("jmp");
+                patch(skip);
+                emit("const",t.s=="||"?1:0);
+                patch(done);
+                continue;
+            }
+            auto right=expression(op->second+1);
             expect(t,left,right);
             if(left=="str"&&t.s=="+")full(t);
             if(op->second>3)expect(t,"u64",left);

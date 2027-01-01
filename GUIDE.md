@@ -1,6 +1,6 @@
 # Writing YNS
 
-YNS 3.0 preview uses language edition 1. Try `.\yns.cmd new app.yns` for one file or `.\yns.cmd init demo` for a project with `yns.json`. Run commands from the repository root, or use an absolute path to `yns.cmd` from your project.
+[YNS 3.1 preview](docs/3.1.md) uses language edition 1. Try `.\yns.cmd new app.yns` for one file or `.\yns.cmd init demo` for a project with `yns.json`. Run commands from the repository root, or use an absolute path to `yns.cmd` from your project.
 
 ```yns
 fn total(values: [u64]) -> u64 {

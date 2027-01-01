@@ -6,6 +6,7 @@
 #pragma comment(lib,"gdi32.lib")
 
 namespace yns_ui {
+using PanelAction=Outcome<str>(*)(const str&,const std::vector<str>&);
 using Action=Outcome<str>(*)(const str&,const str&,const str&);
 static std::wstring wide(const str& s){
     auto n=MultiByteToWideChar(CP_UTF8,0,s.data(),int(s.size()),nullptr,0);
@@ -24,11 +25,17 @@ static str text(HWND edit){
 struct Form {
     Action action;
     HWND left{},right{},output{};
+    PanelAction panel=nullptr;
+    std::vector<HWND> inputs;
+    std::vector<str> actions;
     HBRUSH background=CreateSolidBrush(RGB(19,29,44));
     HFONT font=CreateFontW(-19,0,0,0,400,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Consolas");
     ~Form(){DeleteObject(font);DeleteObject(background);}
     void send(int id){
-        auto answer=action(id==1?"add":id==2?"export":"list",text(left),text(right));
+        std::vector<str> values;
+        for(auto field:inputs)values.push_back(text(field));
+        auto answer=panel?panel(id?actions.at(id-1):"open",values):
+            action(id==1?"add":id==2?"export":"list",text(left),text(right));
         if(!good(answer)){
             MessageBoxW(GetParent(left),wide(std::get<1>(answer)).c_str(),L"Check input",MB_OK|MB_ICONWARNING);
             return;
@@ -37,7 +44,7 @@ struct Form {
         std::wstring lines;
         for(auto c:body){if(c==L'\n')lines+=L'\r';lines+=c;}
         SetWindowTextW(output,lines.c_str());
-        if(id==1){SetWindowTextW(left,L"");SetWindowTextW(right,L"");SetFocus(left);}
+        if(!panel&&id==1){SetWindowTextW(left,L"");SetWindowTextW(right,L"");SetFocus(left);}
     }
 };
 static LRESULT CALLBACK window(HWND h,UINT msg,WPARAM w,LPARAM l){
@@ -47,7 +54,7 @@ static LRESULT CALLBACK window(HWND h,UINT msg,WPARAM w,LPARAM l){
         SetWindowLongPtrW(h,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(f));
     }
     if(f){
-        if(msg==WM_COMMAND&&HIWORD(w)==BN_CLICKED&&LOWORD(w)>=1&&LOWORD(w)<=3){
+        if(msg==WM_COMMAND&&HIWORD(w)==BN_CLICKED&&LOWORD(w)>=1&&LOWORD(w)<=(f->panel?f->actions.size():3)){
             f->send(LOWORD(w));return 0;
         }
         if(msg==WM_ERASEBKGND){
@@ -62,14 +69,22 @@ static LRESULT CALLBACK window(HWND h,UINT msg,WPARAM w,LPARAM l){
     return DefWindowProcW(h,msg,w,l);
 }
 }
-static Outcome<u64> lib_desktop_form(const str& title,const str& first,const str& second,yns_ui::Action action){
+static Outcome<u64> yns_open_form(const str& title,const str& first,const str& second,yns_ui::Action action,
+        const std::vector<str>& labels,const std::vector<str>& actions,yns_ui::PanelAction panel){
+    if(panel){
+        if(labels.empty()||labels.size()>6||actions.empty()||actions.size()>5)
+            return failure<u64>("Expected 1..6 fields and 1..5 buttons");
+        std::set<str> names{"open"};
+        for(auto& label:actions)if(label.empty()||!names.insert(label).second)
+            return failure<u64>("Expected unique nonempty actions other than open");
+    }
     using namespace yns_ui;
     auto instance=GetModuleHandleW(nullptr);
     WNDCLASSW wc{};
     wc.hInstance=instance;wc.lpfnWndProc=window;wc.lpszClassName=L"YnsForm3";
     wc.hCursor=LoadCursorW(nullptr,MAKEINTRESOURCEW(32512));
     if(!RegisterClassW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return failure<u64>("Cannot register form");
-    Form f{action};
+    Form f{action};f.panel=panel;f.actions=actions;
     auto h=CreateWindowW(wc.lpszClassName,wide(title).c_str(),WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX,
         CW_USEDEFAULT,CW_USEDEFAULT,750,550,nullptr,nullptr,instance,&f);
     if(!h)return failure<u64>("Cannot open form");
@@ -79,6 +94,22 @@ static Outcome<u64> lib_desktop_form(const str& title,const str& first,const str
         SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(f.font),TRUE);
         return child;
     };
+    if(panel){
+        int y=18;
+        for(size_t i=0;i<labels.size();++i){
+            control(L"STATIC",labels[i],24,y+4,190,26,0,0);
+            auto field=control(L"EDIT","",220,y,490,30,20+int(i),WS_TABSTOP|WS_BORDER|ES_AUTOHSCROLL);
+            SendMessageW(field,EM_SETLIMITTEXT,255,0);
+            f.inputs.push_back(field);
+            y+=40;
+        }
+        f.left=f.inputs.front();
+        int width=688/int(actions.size());
+        for(size_t i=0;i<actions.size();++i)
+            control(L"BUTTON",actions[i],24+width*int(i),y,width-6,34,1+int(i),WS_TABSTOP);
+        y+=52;
+        f.output=control(L"EDIT","",24,y,688,480-y,12,ES_READONLY|ES_MULTILINE|WS_VSCROLL);
+    }else{
     control(L"STATIC",first,24,20,250,26,0,0);
     control(L"STATIC",second,286,20,180,26,0,0);
     f.left=control(L"EDIT","",24,52,248,32,10,WS_TABSTOP|WS_BORDER|ES_AUTOHSCROLL);
@@ -88,13 +119,21 @@ static Outcome<u64> lib_desktop_form(const str& title,const str& first,const str
     control(L"BUTTON","Export",530,51,86,34,2,WS_TABSTOP);
     control(L"BUTTON","Refresh",624,51,88,34,3,WS_TABSTOP);
     f.output=control(L"EDIT","",24,110,688,370,12,ES_READONLY|ES_MULTILINE|WS_VSCROLL);
-    ShowWindow(h,SW_SHOW);f.send(3);SetFocus(f.left);
+    }
+    ShowWindow(h,SW_SHOW);f.send(panel?0:3);SetFocus(f.left);
     MSG msg{};
     while(IsWindow(h)&&GetMessageW(&msg,nullptr,0,0)>0){
         if(!IsDialogMessageW(h,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}
     }
     if(IsWindow(h))DestroyWindow(h);
     return success(u64(0));
+}
+static Outcome<u64> lib_desktop_form(const str& title,const str& first,const str& second,yns_ui::Action handler){
+    return yns_open_form(title,first,second,handler,{},{},nullptr);
+}
+static Outcome<u64> lib_desktop_form(const str& title,const std::vector<str>& labels,
+        const std::vector<str>& actions,yns_ui::PanelAction handler){
+    return yns_open_form(title,"","",nullptr,labels,actions,handler);
 }
 #else
 #error "desktop_form requires Windows"

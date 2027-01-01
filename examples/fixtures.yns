@@ -14,6 +14,17 @@ test "deterministic time and HTTP" {
     }
 }
 
+test "serial forks share the virtual clock in creation order" {
+    provide MemFs {
+        provide Serial {
+            let first = fork { sleep_ms(7) now_ms() }
+            let second = fork { sleep_ms(3) now_ms() }
+            assert join(second) == 10
+            assert join(first) == 7
+        }
+    }
+}
+
 test "iteration survives growing the source" {
     let items = [1,2,3]
     for value in (items) { items.push(value) }

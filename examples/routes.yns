@@ -1,0 +1,9 @@
+fn status(verb: str, path: str) -> u64 {
+    if verb == "GET" && path == "/health" { return 200 }
+    if verb == "POST" && path == "/echo" { return 200 }
+    404
+}
+
+test "health" { assert status("GET","/health") == 200 }
+test "echo" { assert status("POST","/echo") == 200 }
+test "unknown" { assert status("GET","/unknown") == 404 }

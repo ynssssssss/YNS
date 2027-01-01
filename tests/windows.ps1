@@ -2,7 +2,7 @@ param([switch]$Quick)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $cli=Join-Path $root 'yns.cmd'
-$cases=if($Quick){'vectors'}else{'vectors','hello','events','agent','csv','channel','count','data','echo','jobs','language','matrix','memory','service','tasks','users','fixtures','budget','expenses'}
+$cases=if($Quick){'vectors'}else{'vectors','hello','events','agent','csv','channel','count','data','echo','jobs','language','matrix','memory','service','tasks','users','fixtures','budget','expenses','contracts','schedules','contacts','routes','gateway'}
 foreach($name in $cases) {
     $response=& $cli test "$root\examples\$name.yns" --json
     if($LASTEXITCODE){ throw "$name $response" }

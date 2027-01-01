@@ -92,15 +92,29 @@ struct ProvideMemoryFiles {
 };
 #endif
 #ifdef YNS_TASKS
+static thread_local bool serial_tasks=false;
+struct ProvideSerial {
+    bool previous=serial_tasks;
+    ProvideSerial(){serial_tasks=true;}
+    ~ProvideSerial(){serial_tasks=previous;}
+};
 #ifdef __wasm__
 template<class F> static auto spawn(F fn) { return fn(); }
 template<class T> static T finish(T& x) { return x; }
 #else
 #include <future>
-template<class F> static auto spawn(F fn) { return std::async(std::launch::async,[fn=std::move(fn),files=active_files]() mutable {
-    active_files=std::move(files);
-    return fn();
-}); }
+template<class F> static auto spawn(F fn) {
+    if(serial_tasks){
+        std::packaged_task<decltype(fn())()> work(std::move(fn));
+        auto result=work.get_future();
+        work();
+        return result;
+    }
+    return std::async(std::launch::async,[fn=std::move(fn),files=active_files]() mutable {
+        active_files=std::move(files);
+        return fn();
+    });
+}
 template<class T> static T finish(std::future<T>& x) { return x.get(); }
 #endif
 #endif

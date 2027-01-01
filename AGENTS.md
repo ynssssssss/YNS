@@ -2,6 +2,8 @@
 
 Run `.\yns.cmd bootstrap` after setup or compiler changes. Work from the repository root. Use trusted source only. Native tests execute code and the session is not a security sandbox.
 
+Use [the 3.1 guide](docs/3.1.md) for search, proposals, rename and restore. Search reads saved files. Check `truncated` and `unresolved`. Review generated test expectations before accepting them. Keep snapshots private because they include source code.
+
 ## Full applications
 
 Use `.\yns.cmd skill` for the [agent skill](skills/yns/SKILL.md). Create a project with `init DIR expenses`, `init DIR service` or `init DIR budget`. For saved native apps, `verify FILE --json` runs isolated tests and builds the executable if at least one test runs and all pass. Inspect `ok`, `passed`, `failed`, failing `results` and the success `path`. Use `test` for all records. The live session supports only the scalar subset.

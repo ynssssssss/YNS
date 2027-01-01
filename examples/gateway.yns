@@ -1,0 +1,18 @@
+use "routes.yns"
+
+fn respond(verb: str, path: str, body: str) -> Result<str> needs {} {
+    if status(verb,path) != 200 { return Err("unknown endpoint") }
+    if verb == "GET" { return Ok("ready") }
+    Ok(body)
+}
+
+fn main() needs { Network, Stdio } {
+    let server = http_serve(8080,0,respond)
+    print(match server { Ok(n) => "Served $n", Err(reason) => reason })
+}
+
+test "dispatcher" {
+    assert respond("GET","/health","").unwrap_or("") == "ready"
+    assert respond("POST","/echo","ok").unwrap_or("") == "ok"
+    assert !respond("POST","/health","").is_ok()
+}

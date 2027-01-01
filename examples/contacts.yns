@@ -1,0 +1,30 @@
+// Three-field desktop form backed by a local address book.
+fn directory(action: str, fields: [str]) -> Result<str> needs { Database } {
+    let name = fields.get(0).unwrap_or("").trim()
+    let email = fields.get(1).unwrap_or("").trim()
+    let team = fields.get(2).unwrap_or("").trim()
+    if action == "Save" && (name == "" || !email.contains("@")) {
+        return Err("Enter a name and an email address.")
+    }
+    let schema = sqlite_query("contacts.db","CREATE TABLE IF NOT EXISTS contacts (email TEXT PRIMARY KEY, name TEXT, team TEXT)",[])?
+    if action == "Save" {
+        let changed = sqlite_query("contacts.db","INSERT OR REPLACE INTO contacts VALUES (?,?,?)",[email,name,team])?
+    }
+    let filter = ""
+    if action == "Find" { filter = name }
+    let rows = sqlite_query("contacts.db","SELECT name, email, team FROM contacts WHERE instr(lower(name),lower(?)) > 0 ORDER BY name LIMIT 100",[filter])?
+    let output = "Contacts   /   " + str(rows.len()) + "\n\n"
+    for row in rows {
+        output = output + row[0] + "   " + row[1] + "   " + row[2] + "\n"
+    }
+    Ok(output)
+}
+
+fn main() needs { Desktop, Database, Stdio } {
+    let result = desktop_form("YNS Contacts",["Name","Email","Team"],["Save","Find","List"],directory)
+    print(match result { Ok(n) => "Closed", Err(message) => message })
+}
+
+test "invalid entries never touch the database" {
+    assert !directory("Save",["Ada","bad","Design"]).is_ok()
+}

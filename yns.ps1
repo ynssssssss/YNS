@@ -5,7 +5,7 @@ $cli="$root\ynsc.ps1"
 $compiler="$root\build\ynsc\ynsc.exe"
 $utf8=[Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding=$utf8
-$version='3.0.0-preview.1'
+$version='3.1.0-preview.1'
 $positional=@()
 $programArgs=@()
 $json=$false
@@ -117,19 +117,30 @@ function Start-YnsTests([string]$exe) {
 try {
     $cwd=$PWD.Path
     if (!$action -or $action -eq '--help') {
-        Send-YnsResult @{ok=$true} 'yns serve|direct|init [DIR] [expenses|service|budget]|new|bootstrap|wasm|skill|check|test|verify|run|native|build|cpp|outline|guide|packages|add|lock|remove [file] [--json] [--changed] [--filter=TEXT] [--seed=N] [-- arguments]'
+        Send-YnsResult @{ok=$true} 'yns serve|direct|catalog [QUERY]|pkg search QUERY|pkg info NAME|search FILE QUERY|init [DIR] [expenses|service|budget|contacts]|new|bootstrap|wasm|skill|check|test|verify|run|native|build|cpp|outline|guide|packages|add|lock|remove [file] [--json] [--changed] [--filter=TEXT] [--seed=N] [-- arguments]'
         return
     }
     if ($action -eq '--version') { Send-YnsResult @{ok=$true;version=$version;edition=1} "YNS $version"; return }
+    if ($action -eq 'pkg') {
+        if ($file -notin 'search','info' -or $positional.Count -gt 3) { throw 'Expected pkg search TERM or pkg info NAME' }
+        $query=[string]$positional[2]
+        $items=@(Read-YnsJson "$root\lib\registry.json" | ForEach-Object { $_ } | Where-Object {
+            if ($file -eq 'info') { $_.name -ceq $query }
+            else { ($_.name+' '+$_.summary+' '+($_.exports -join ' ')).IndexOf($query,[StringComparison]::OrdinalIgnoreCase) -ge 0 }
+        })
+        if($file -eq 'info' -and !$items.Count){throw 'Unknown bundled package'}
+        Send-YnsResult @{ok=$true;packages=$items} ''
+        return
+    }
     if ($action -eq 'skill') { Send-YnsResult @{ok=$true;message=[IO.File]::ReadAllText("$root\skills\yns\SKILL.md")} ([IO.File]::ReadAllText("$root\skills\yns\SKILL.md")); return }
     if ($action -eq 'guide') { $text=[IO.File]::ReadAllText("$root\GUIDE.md"); Send-YnsResult @{ok=$true;message=$text} $text; return }
     if ($action -eq 'init' -or $action -eq 'new') {
         $template='hello'
         if ($action -eq 'init') {
-            if ($positional.Count -gt 3) { throw 'Expected init DIR [expenses|service|budget]' }
+            if ($positional.Count -gt 3) { throw 'Expected init DIR [expenses|service|budget|contacts]' }
             if ($positional.Count -eq 3) {
                 $template=$positional[2]
-                if ($template -notin 'hello','expenses','budget','service') { throw 'Unknown template' }
+                if ($template -notin 'hello','expenses','budget','service','contacts') { throw 'Unknown template' }
             }
             $dir=$cwd
             if ($file) { $dir=Resolve-YnsFile $cwd $file }
@@ -165,6 +176,12 @@ try {
         $deps=@{}
         foreach($d in $manifest.dependencies.PSObject.Properties){$deps[$d.Name]=$d.Value}
         if ($action -eq 'add') {
+            if ($positional[2] -like '@*') {
+                $name=$positional[2].Substring(1)
+                $catalog=Read-YnsJson "$root\lib\registry.json"
+                if ($name -cnotmatch '^[a-z][a-z0-9_-]*$' -or $name -cnotin $catalog.name) { throw 'Unknown bundled package' }
+                $positional[2]=Join-Path "$root\lib" ($name+'.yns')
+            }
             if (!$positional[2] -or !$positional[2].EndsWith('.yns')) { throw 'Use add NAME FILE.yns' }
             $deps[$file]=Get-YnsRelative $dir (Resolve-YnsFile $cwd $positional[2])
         }

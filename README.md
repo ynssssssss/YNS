@@ -1,10 +1,16 @@
-![YNS 3.0 Preview. The five-request demo used 495 tool-message tokens.](docs/yns.svg)
+![YNS 3.1 Preview. The five-request demo used 495 tool-message tokens.](docs/yns.svg)
 
 [Quick start](#try-it-on-windows-x64) · [Agent protocol](AGENTS.md) · [Examples](examples/) · [Benchmarks](BENCHMARKS.md) · [MIT license](LICENSE)
 
-# YNS 3.0 Preview
+# YNS 3.1 Preview
 
 YNS gives coding agents a way to ask **what would break if I changed this function?** An agent can inspect callers, try an unsaved edit and run the tests that depend on it. The running program keeps its current state while the agent experiments.
+
+[New in 3.1](docs/3.1.md) · Search a project within a byte budget, preview a multi-file rename, merge tested proposals and restore an editing session. Native apps gain range types, JSON serialization, capability checks and configurable Windows forms.
+
+![Median edit and affected test time on a generated 101-file scalar project fell from 765 ms to 50 ms.](docs/scale.svg)
+
+The warm edit took **93% less time** on this generated workload. On two complete example apps, reusing runtime headers cut median native check time by **76% for the HTTP service** and **82% for the SQLite ledger**. [Methods, raw samples and cross-language checks](BENCHMARKS.md)
 
 ## Build a desktop app
 
