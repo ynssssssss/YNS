@@ -6,15 +6,21 @@ These are development measurements on one Windows x64 machine (build 26300, AMD 
 
 | Operation | Median YNS 3.1 | Comparison median | Raw samples |
 |---|---:|---:|---|
-| Saved edit and affected test, generated 101 files | 50.106 ms | YNS 3.0 765.235 ms | [3.1](bench/scale.json) · [3.0](bench/scale-30.json) |
+| Saved edit and affected test, generated 101 files | 50.106 ms | — | [Scale](bench/scale.json) |
 | Native HTTP service check | 1,800 ms | Cache disabled 7,511 ms | [Service](bench/apps.json) |
 | Native expense tracker check | 1,724 ms | Cache disabled 9,669 ms | [Ledger](bench/apps.json) |
 | New process checking 25,000 generated functions | 1,182 ms | Blood 3,853 ms | [Check](bench/large-check.json) |
 | Three route tests after an edit | 42.8 ms evaluator | Blood 1,712 ms native | [Routes](bench/routes.json) |
 
+### README figures
+
+[Comparison samples](bench/comparison-31.json) come from YNS 3.1.0-preview.1 running [compare.ps1](bench/compare.ps1) on the Windows host above. The harness rotates execution order, discards three warmups and records 12 samples per tool. Figure 1 uses fresh checks of a one-line edit with 1,002 functions and a separate [seven-run Blood comparison](bench/large-check.json). Node checks syntax, MSVC uses /Zs and YNS runs its scalar checker. The persistent YNS session is excluded from the plot.
+
+Figure 2 measures process startup, reading input, execution and writing the answer. The harness checks every answer against the expected result. C++ uses MSVC /O2, C# uses .NET Framework, JavaScript uses Node.js and YNS uses its native Windows build. Tool versions are in the sample file. Run `node bench/readme.cjs` to regenerate the plots from the published samples. Each panel starts at zero and uses its own time scale.
+
 ### What each script measures
 
-- [Scale](bench/scale.cjs) generates 100,201 lines with 25,001 functions and 100 tests. The initial test request took 811 ms in 3.1 and 990 ms in 3.0. Seven later requests changed a constant in one module. Each rechecked one declaration, reused 25,100, ran one affected test and skipped 99. The harness checked program output each time. Timing spans the JSONL request and response after saving the file. A separately timed search interleaved in 3.1 took 43.3 ms median. The 3.0 binary ran first in a separate session. This synthetic project has independent module chains and low invalidation. A shared API change could cost much more.
+- [Scale](bench/scale.cjs) generates 100,201 lines with 25,001 functions and 100 tests. The initial test request took 811 ms. Seven later requests changed a constant in one module. Each rechecked one declaration, reused 25,100, ran one affected test and skipped 99. The harness checked program output each time. Timing spans the JSONL request and response after saving the file. A separately timed search interleaved in 3.1 took 43.3 ms median. This synthetic project has independent module chains and low invalidation. A shared API change could cost much more.
 - [Applications](bench/apps.ps1) edits a string in the actual [service](examples/service.yns) and [ledger](examples/expenses.yns). One warmup and five pairs of fresh full checks compare precompiled runtime headers enabled and disabled. Both translate the entire app and check test bodies. A deliberately invalid test must fail after warming the cache. These times exclude linking, launching and UI interactions.
 - [Large check](bench/large-check.cjs) uses one generated file per language, matching arithmetic bodies in chains of 50 with language-specific entry points. The 3.26× time ratio compares the YNS scalar agent checker with Blood's offline package checker. Validation coverage and package overhead differ.
 - [Routes](bench/routes.cjs) copies [the gateway's routing function and tests](examples/routes.yns), edits the path and expected request, and requires three passing tests from each tool. YNS evaluates the scalar code. Blood builds and runs native tests. This measures feedback latency for two workflows. It excludes sockets and does not measure HTTP throughput or native execution speed.
@@ -23,11 +29,11 @@ Both cross-language scripts use Blood 0.0.28 at `905363dd`, alternate tool order
 
 ### Reproduce
 
-Use the Windows setup in the README. The benchmark drivers use Node.js and PowerShell. For Blood, supply an absolute executable path and configure its native tools on PATH and SDK libraries in LIB. Build the optional 3.0 agent with `.\ynsc.cmd agent` in a separate checkout of [4e1b67a](https://github.com/ynssssssss/YNS/commit/4e1b67a).
+Use the Windows setup in the README. The benchmark drivers use Node.js and PowerShell. For Blood, supply an absolute executable path and configure its native tools on PATH and SDK libraries in LIB.
 
 ```powershell
 node bench/scale.cjs
-node bench/scale.cjs C:\base30\build\ynsc\agent.exe
+.\bench\compare.ps1
 .\bench\apps.ps1
 node bench/large-check.cjs C:\tools\blood.exe
 node bench/routes.cjs C:\tools\blood.exe
